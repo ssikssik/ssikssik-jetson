@@ -27,6 +27,18 @@ AX210을 쓰는 경우 출력에 `iwlwifi`가 잡히는지 확인합니다. 네�
 
 ## 3. Jetlink와 TensorRT 설치
 
+### N16 서버 한 줄 설치
+
+JetPack 7.2.1과 TensorRT 런타임 준비 후 정차 상태에서 Jetson 터미널에서 실행합니다.
+
+```sh
+installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked
+```
+
+스크립트는 공개 릴리스에서 ARM64 번들과 체크섬을 받아 일치 여부를 검증합니다. 기존 설치를 갱신하면 환경 설정과 이전 버전을 보존하고, 새 서버 시작 확인에 실패하면 이전 버전으로 복원합니다. 새 설치에서는 젯링크 서비스를 등록합니다. TensorRT 런타임과 모델 파일은 아래 절차로 준비합니다. 설치 중 서비스가 재시작됩니다.
+
+### 런타임 준비와 수동 설치
+
 1. 기반 설치에는 [ZoomPilot Jetlink](https://github.com/zoompilot/zoompilot) 계열의 Linux aarch64 서버를 사용했습니다. 기존 장치와 같은 N16 구성을 재현하려면 **ssikssik N16 서버 번들** `jetlink-server-0.10.4-ssikssik-n16.2-linux-aarch64.tar.gz`와 체크섬, 모델 레지스트리 및 사용할 모델 파일을 준비합니다. 서버 번들과 체크섬은 [비공개 릴리스 v0.10.4-ssikssik-n16.2](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-n16.2)에서 내려받을 수 있습니다.
 2. 당시 최소 구성은 JetPack과 맞는 ARM64 TensorRT 10.16.2.10 / CUDA 13.2 계열 패키지 `libnvinfer10`, `libnvinfer-plugin10`, `libnvonnxparsers10` 세 가지였습니다. 일치하는 패키지 파일을 준비한 뒤 `sudo apt-get -s --no-remove --no-install-recommends install ./libnvinfer10_*.deb ./libnvinfer-plugin10_*.deb ./libnvonnxparsers10_*.deb`로 설치 계획을 확인합니다. 검토 후 같은 명령에서 `-s`를 빼고 설치합니다.
 3. 번들이 있는 디렉터리에서 `sha256sum -c jetlink-server-0.10.4-ssikssik-n16.2-linux-aarch64.tar.gz.sha256`을 실행합니다. 새 버전 디렉터리에 풀고 `bin/jetlink-server --version`과 `bin/jetlink-server backends --backend trt`로 서버 버전과 `trt: usable` 여부를 확인합니다.
