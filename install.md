@@ -1,8 +1,16 @@
-# Jetson Orin NX에 JetPack과 Jetlink 설치하기
+# Jetson Orin NX·Nano에 JetPack과 Jetlink 설치하기
 
 재설치 기준은 **Yahboom Orin SUPER 캐리어보드, Orin NX 8GB, KIOXIA 256GB NVMe, JetPack 7.2.1 / Jetson Linux R39.2.1**입니다. 이 문서는 당시 구성의 재설치 절차입니다.
 
-## 1. QSPI와 NVMe 준비
+## 1. 보드별 JetPack 준비
+
+### Orin Nano
+
+- **NVIDIA Orin Nano Developer Kit**는 JetPack 7.2.1용 **R39.2.1 Jetson ISO**로 설치합니다. NVIDIA 절차에 따라 부팅 가능한 USB를 만들고, Jetson에서 부팅해 펌웨어 갱신과 OS 설치를 완료합니다. 이미 R39.2.1이 정상 부팅하면 바로 첫 부팅 확인으로 넘어가도 됩니다. [NVIDIA Orin Nano 설치 안내](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/quick_start.html)
+- **별도 캐리어보드**를 쓰는 Nano는 제조사가 안내한 BSP와 QSPI 플래시 절차를 따릅니다. 정품 P3768 캐리어보드용 프로필은 해당 보드 조합에 적용합니다. [NVIDIA Jetson 모듈 및 플래시 프로필](https://docs.nvidia.com/jetson/archives/r39.2/DeveloperGuide/IN/QuickStart.html)
+- Nano 8GB와 4GB에서 동일한 ARM64 서버 설치 명령을 사용합니다. 설치기는 NX용 전력 모드를 강제하지 않습니다. Nano 실기에서 엔진 빌드, 프레임 속도, USB 절전 복귀는 아직 검증하지 않았습니다. 특히 4GB의 N16 빌드·추론 가능 여부는 별도로 확인해야 합니다.
+
+### Orin NX·Yahboom SUPER에서 QSPI와 NVMe 준비
 
 1. Jetson 모듈과 캐리어보드 모델을 실물에서 확인합니다. 다른 NVMe나 외장 저장장치는 분리하고, 초기화할 NVMe의 모델과 용량을 확인합니다. 플래시 중 해당 NVMe의 기존 데이터는 지워집니다.
 2. 이전 Carrot 이미지에서 처음 전환하거나 QSPI 버전이 불명확하면, Yahboom의 Orin NX SUPER용 JetPack 7.2.1 부트로더 갱신 절차를 먼저 따릅니다. [Yahboom 설치 안내](https://www.yahboom.net/study/Orin-NX-SUPER/21381)
@@ -29,7 +37,7 @@ AX210을 쓰는 경우 출력에 `iwlwifi`가 잡히는지 확인합니다. 네�
 
 ### N16 서버 한 줄 설치
 
-JetPack 7.2.1과 TensorRT 런타임 준비 후 정차 상태에서 Jetson 터미널에서 실행합니다.
+Orin NX와 Orin Nano 모두 JetPack 7.2.1과 TensorRT 런타임을 준비한 뒤 정차 상태에서 Jetson 터미널에서 실행합니다.
 
 ```sh
 installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked

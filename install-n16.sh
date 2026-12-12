@@ -21,6 +21,15 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $(uname -m) == aarch64 ]] || die 'Jetson ARM64에서 실행하세요.'
 grep -q '^# R39 (release), REVISION: 2\.1,' /etc/nv_tegra_release ||
   die 'JetPack 7.2.1 / Jetson Linux R39.2.1이 필요합니다.'
+
+# NX and Nano use the same ARM64 bundle. Keep the board's own power profile.
+if [[ -r /proc/device-tree/model ]]; then
+  printf '설치 대상: %s\n' "$(tr -d '\000' </proc/device-tree/model)"
+fi
+if [[ -r /proc/device-tree/compatible ]] &&
+   tr '\000' '\n' </proc/device-tree/compatible | grep -Fx 'nvidia,p3767-0004' >/dev/null; then
+  printf '%s\n' 'Orin Nano 4GB: 서버 설치는 가능하지만 N16 엔진 빌드와 추론은 이 메모리 구성에서 검증하지 않았습니다.' >&2
+fi
 for cmd in curl sha256sum tar flock systemctl udevadm; do
   command -v "$cmd" >/dev/null || die "필수 명령이 없습니다. $cmd"
 done

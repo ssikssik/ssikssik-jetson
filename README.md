@@ -2,7 +2,7 @@
 
 2026년 12월 13일 기준. Jetson 설치, Jetlink 연동, 모델 빌드, USB-C 절전 시험을 기록합니다.
 
-[JetPack 및 Jetlink 설치 방법](install.md)
+[Orin NX·Orin Nano용 JetPack 및 Jetlink 설치 방법](install.md)
 
 ## 하드웨어와 설치
 
