@@ -1,16 +1,74 @@
 # ssikssik Jetson · N16 Jetlink 서버 설치
 
-**Jetson Orin NX 8GB·16GB와 Orin Nano 8GB**에서 같은 명령으로 Jetlink 서버를 설치하거나 업데이트할 수 있습니다.
+**Jetson Orin NX 8GB·16GB와 Orin Nano 8GB**에서 Jetlink 서버를 설치하거나 업데이트할 수 있습니다.
 
 ## 1. 설치 준비
 
 - Jetson에 **JetPack 7.2.1 (Jetson Linux R39.2.1)**과 **TensorRT 런타임**을 준비합니다. 처음 설치한다면 [보드별 JetPack 준비](install.md#1-보드별-jetpack-준비)와 [TensorRT 패키지 설치](install.md#런타임-준비와-수동-설치)를 먼저 확인하세요.
-- Jetson에서 인터넷에 연결하고 `curl`과 `sudo`를 사용할 수 있는지 확인하세요.
+- **젯슨에 인터넷이 없으면** Windows PC 또는 Mac과 USB-C 데이터 케이블로 연결하세요. **SSH로 설치하려면** 젯슨에서 GitHub에 접속할 수 있어야 합니다.
+- 두 방식 모두 젯슨의 초기 계정 설정을 마치고 `sudo` 권한을 준비하세요.
 - 설치 중 Jetlink 서비스가 재시작됩니다. 차량에 연결된 경우 정차한 뒤 실행하세요.
 
-## 2. 한 줄 설치
+## 2. 설치 방법 선택
 
-### Windows PowerShell에서 SSH로 설치
+| PC | C-to-C 오프라인 설치 | SSH 온라인 설치 |
+|---|---|---|
+| Windows | [PowerShell에서 USB 연결](#windows-usb) | [PowerShell에서 SSH 연결](#windows-ssh) |
+| macOS | [터미널에서 USB 연결](#macos-usb) | [터미널에서 SSH 연결](#macos-ssh) |
+
+### C-to-C 오프라인 설치
+
+PC에 Python 3.9 이상과 `curl`을 준비하세요. [저장소 ZIP](https://github.com/ssikssik/ssikssik-jetson/archive/refs/heads/main.zip)을 받아 압축을 풀고 **install-usb.py가 있는 폴더**에서 터미널을 엽니다. Windows와 macOS 모두 [같은 USB 설치 스크립트](install-usb.py)를 사용합니다.
+
+1. PC에 인터넷이 연결돼 있을 때 아래의 **준비 명령**을 실행합니다. `--prepare`가 서버 번들과 체크섬을 `offline` 폴더에 저장합니다. 준비를 마치면 PC와 젯슨 모두 인터넷 없이 설치할 수 있습니다.
+2. 젯슨에 DC 전원을 공급하고 복구 점퍼를 뺀 상태로 정상 부팅합니다. 콤마 대신 PC를 젯슨의 USB 장치 모드 지원 포트에 C-to-C로 연결합니다. 열려 있는 시리얼 터미널은 닫습니다.
+3. 아래의 **설치 명령**을 실행하고 Enter를 눌러 젯슨에 직접 로그인합니다. `sudo -v`로 인증하고 명령 프롬프트가 돌아오면 **Ctrl + ]** 를 누르세요. 파일 전송, SHA-256 검증, 설치 및 서비스 확인이 이어집니다.
+
+#### Windows USB
+
+PowerShell에서 준비합니다.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pyserial==3.5
+.\.venv\Scripts\python.exe install-usb.py --prepare
+```
+
+설치 명령
+
+```powershell
+.\.venv\Scripts\python.exe install-usb.py --parked
+```
+
+#### macOS USB
+
+터미널에서 준비합니다.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install pyserial==3.5
+.venv/bin/python install-usb.py --prepare
+```
+
+설치 명령
+
+```bash
+.venv/bin/python install-usb.py --parked
+```
+
+**포트가 자동으로 잡히지 않으면** Windows 장치 관리자에서 COM 번호를 확인하거나 Mac에서 `ls /dev/cu.usbmodem*`을 실행하세요. 설치 명령 끝에 실제 포트를 지정합니다. 예시는 `--port COM5` 또는 `--port /dev/cu.usbmodem1234`입니다. USB 시리얼 로그인 콘솔이 활성화된 젯슨에서 사용할 수 있습니다.
+
+### SSH 온라인 설치
+
+#### macOS SSH
+
+저장소 폴더에서 [macOS SSH 스크립트](install-ssh.sh)를 실행하세요. 예시의 계정과 IP 주소를 젯슨에 맞게 바꾸세요.
+
+```bash
+bash install-ssh.sh --parked user@192.168.1.100
+```
+
+#### Windows SSH
 
 정차한 상태에서 `user@192.168.1.100`을 젯슨 계정과 IP 주소로 바꿔 실행하세요. Windows에 OpenSSH 클라이언트가 필요합니다.
 
@@ -26,11 +84,11 @@ $file = Join-Path $env:TEMP ('ssikssik-' + [guid]::NewGuid() + '.ps1'); try { In
 installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked
 ```
 
-[설치 스크립트](install-n16.sh)가 [N16 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-n16.2)을 내려받아 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
+[설치 스크립트](install-n16.sh)가 [N16 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-n16.2)의 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
 
 ## 3. 설치 확인
 
-Windows 설치기는 아래 확인까지 자동으로 실행합니다. 직접 확인할 때는 Jetson 터미널에서 실행하세요.
+USB 및 SSH 설치기는 아래 확인까지 자동으로 실행합니다. 직접 확인할 때는 Jetson 터미널에서 실행하세요.
 
 ```bash
 /opt/jetlink/current/bin/jetlink-server --version

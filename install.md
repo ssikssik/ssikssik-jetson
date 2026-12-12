@@ -35,12 +35,16 @@ AX210을 쓰는 경우 출력에 `iwlwifi`가 잡히는지 확인합니다. 네�
 
 ## 3. Jetlink와 TensorRT 설치
 
+### C-to-C 오프라인 설치와 SSH 설치
+
+[Windows·macOS 설치 명령](README.md#2-설치-방법-선택)에서 연결 방식을 선택하세요. USB 방식은 젯슨에 Python 3와 USB 시리얼 로그인 콘솔이 필요합니다. PC에서 미리 준비한 서버 파일을 전송하며, JetPack과 TensorRT 런타임, 모델은 별도로 준비합니다. 인증이 만료됐거나 전송 도중 연결이 끊겼다면 젯슨 콘솔이 다시 준비된 후 설치 명령부터 재실행하세요.
+
 ### Windows
 
 Windows PowerShell 5.1 또는 PowerShell 7에서 [설치 스크립트](install-n16.ps1)를 내려받아 실행합니다. PC에서 젯슨으로 SSH 접속이 가능하고 젯슨에서 GitHub에 접속할 수 있어야 합니다. USB-C로 연결했다면 USB 네트워크에 할당된 젯슨 IP를 사용하세요.
 
 1. Windows PowerShell에서 `Get-Command ssh.exe`로 OpenSSH 클라이언트를 확인하세요. 명령을 찾지 못하면 Windows 선택적 기능에서 OpenSSH 클라이언트를 설치하세요.
-2. 차량을 정차하고 [README의 한 줄 명령](README.md#2-한-줄-설치)을 실행하세요. 파일을 직접 내려받았다면 저장한 폴더에서 아래 예시의 계정과 IP를 바꿔 실행하세요. SSH 포트를 변경한 경우에만 `-Port 22`의 숫자를 바꿉니다.
+2. 차량을 정차하고 [README의 한 줄 명령](README.md#windows-ssh)을 실행하세요. 파일을 직접 내려받았다면 저장한 폴더에서 아래 예시의 계정과 IP를 바꿔 실행하세요. SSH 포트를 변경한 경우에만 `-Port 22`의 숫자를 바꿉니다.
 
 ```powershell
 .\install-n16.ps1 -Jetson 'user@192.168.1.100' -Port 22 -Parked

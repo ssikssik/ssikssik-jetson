@@ -16,6 +16,11 @@ cache=/mnt/data/jetlink
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
+offline=
+if [[ $# == 3 && $2 == --offline ]]; then
+  offline=$(cd -- "$3" && pwd -P)
+  set -- "$1"
+fi
 [[ ${1:-} == --parked && $# == 1 ]] || die '정차 상태에서 --parked 옵션을 사용하세요. 설치 중 젯링크가 잠시 중단됩니다.'
 [[ $EUID == 0 ]] || die 'sudo로 실행하세요.'
 [[ $(uname -m) == aarch64 ]] || die 'Jetson ARM64에서 실행하세요.'
@@ -42,7 +47,10 @@ if [[ ! $board =~ p3767-000[0135]([^0-9]|$) ]]; then
   [[ $memory_kib =~ ^[0-9]+$ && $memory_kib -gt 4194304 ]] ||
     die '지원되는 Orin NX 또는 Orin Nano 8GB인지 확인할 수 없습니다.'
 fi
-for cmd in curl sha256sum tar flock systemctl udevadm; do
+if [[ -z $offline ]]; then
+  command -v curl >/dev/null || die 'curl 명령이 필요합니다.'
+fi
+for cmd in sha256sum tar flock systemctl udevadm; do
   command -v "$cmd" >/dev/null || die "필수 명령이 없습니다. $cmd"
 done
 
@@ -98,6 +106,10 @@ trap 'exit 143' TERM HUP
 
 cd "$work"
 for file in "$archive" "$archive.sha256"; do
+  if [[ -n $offline ]]; then
+    cp -- "$offline/$file" "$file"
+    continue
+  fi
   curl --proto '=https' --proto-redir '=https' -fLSs --retry 3 --connect-timeout 15 -o "$file" "$url/$file"
 done
 read -r published_hash published_name < "$archive.sha256"
