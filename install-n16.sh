@@ -22,13 +22,25 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 grep -q '^# R39 (release), REVISION: 2\.1,' /etc/nv_tegra_release ||
   die 'JetPack 7.2.1 / Jetson Linux R39.2.1이 필요합니다.'
 
-# NX and Nano use the same ARM64 bundle. Keep the board's own power profile.
+# Some carrier boards combine carrier and module IDs in one compatible string.
+model=
+compatible=
 if [[ -r /proc/device-tree/model ]]; then
-  printf '설치 대상: %s\n' "$(tr -d '\000' </proc/device-tree/model)"
+  model=$(tr -d '\000' </proc/device-tree/model)
+  printf '설치 대상: %s\n' "$model"
 fi
-if [[ -r /proc/device-tree/compatible ]] &&
-   tr '\000' '\n' </proc/device-tree/compatible | grep -Fx 'nvidia,p3767-0004' >/dev/null; then
-  printf '%s\n' 'Orin Nano 4GB: 서버 설치는 가능하지만 N16 엔진 빌드와 추론은 이 메모리 구성에서 검증하지 않았습니다.' >&2
+if [[ -r /proc/device-tree/compatible ]]; then
+  compatible=$(tr '\000' '\n' </proc/device-tree/compatible)
+fi
+board=$(printf '%s\n%s' "$compatible" "$model" | tr '[:upper:]' '[:lower:]')
+if [[ $board =~ p3767-0004([^0-9]|$) || $board =~ orin[[:space:]]+nano[^[:cntrl:]]*4[[:space:]]*gb ]]; then
+  die 'Orin Nano 4GB는 지원하지 않습니다. 설치를 중단합니다.'
+fi
+# Vendor device trees may only report a generic Orin model.
+if [[ ! $board =~ p3767-000[0135]([^0-9]|$) ]]; then
+  memory_kib=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo)
+  [[ $memory_kib =~ ^[0-9]+$ && $memory_kib -gt 4194304 ]] ||
+    die '지원되는 Orin NX 또는 Orin Nano 8GB인지 확인할 수 없습니다.'
 fi
 for cmd in curl sha256sum tar flock systemctl udevadm; do
   command -v "$cmd" >/dev/null || die "필수 명령이 없습니다. $cmd"
