@@ -1,41 +1,38 @@
-# ssikssik Jetson 작업 기록
+# ssikssik Jetson · N16 Jetlink 서버 설치
 
-2026년 12월 13일 기준. Jetson 설치, Jetlink 연동, 모델 빌드, USB-C 절전 시험을 기록합니다.
+**Jetson Orin NX 8GB·16GB와 Orin Nano 8GB**에서 같은 명령으로 Jetlink 서버를 설치하거나 업데이트할 수 있습니다.
 
-[Orin NX·Orin Nano 8GB용 JetPack 및 Jetlink 설치 방법](install.md)
+## 1. 설치 준비
 
-## 하드웨어와 설치
+- Jetson에 **JetPack 7.2.1 (Jetson Linux R39.2.1)**과 **TensorRT 런타임**을 준비합니다. 처음 설치한다면 [보드별 JetPack 준비](install.md#1-보드별-jetpack-준비)와 [TensorRT 패키지 설치](install.md#런타임-준비와-수동-설치)를 먼저 확인하세요.
+- 인터넷에 연결하고 `curl`과 `sudo`를 사용할 수 있는 Jetson 터미널을 엽니다.
+- 설치 중 Jetlink 서비스가 재시작됩니다. 차량에 연결된 경우 정차한 뒤 실행하세요.
 
-- NVIDIA Jetson Orin NX 8GB, Yahboom Jetson Orin SUPER 캐리어보드, KIOXIA 256GB NVMe, Intel AX210, Comma 4.
-- 기존 Carrot SSD 대신 JetPack 7.2.1 / Jetson Linux R39.2.1 환경으로 전환한 작업입니다. 복구 모드에서 보드 정보 조회와 임시 부팅을 거쳐 P3768 SUPER 설정과 설치 대상 NVMe를 확인했습니다. 초기 설정 완료 뒤 정상 부팅과 SSH 로그인을 확인했습니다.
-- 초기 복구 USB 전송은 첫 8KB에서 멈춘 적이 있습니다. 정상 부팅과 복구 모드의 USB 상태를 구분해 진단했습니다. 다른 캐리어보드에는 해당 제조사의 설정 확인이 필요합니다.
-- Jetson에서 Jetlink 서버와 TensorRT 모델 실행에 필요한 구성 위주로 설치했습니다. 장치 로그에서 확인한 서버 경로의 버전은 `0.10.4-ssikssik-n16.2`입니다.
+## 2. 한 줄 설치
 
-## Jetlink와 모델
+```bash
+installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked
+```
 
-- 모델 선택은 콤마 측에서 하며, Jetson에서 TensorRT 엔진을 사용합니다. N16 KR v8 선택과 모델 응답을 기기에서 확인했습니다.
-- TensorRT 배치 결과는 [39개 모델 측정표](models.md)에 기록했습니다. 빌드 작업은 종료 코드 0이었고 기존 엔진 4개를 재사용했습니다.
-- AX210 인터페이스가 활성화됐고 Jetlink Wi-Fi 프로필로 연결된 뒤 Jetson SSH가 응답했습니다. 이 결과는 해당 연결 시점의 관측입니다.
+[설치 스크립트](install-n16.sh)가 [N16 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-n16.2)을 내려받아 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
 
-## USB-C와 전원
+## 3. 설치 확인
 
-- C-to-C 연결에서 Jetson은 USB 호스트, Comma 4는 Jetlink USB 장치(`1209:0001`)로 인식됩니다.
-- 현재 확인된 Jetson 설정은 `JETLINK_SLEEP_AFTER=300`입니다. USB 장치를 300초 동안 보지 못하면 깊은 절전을 시도합니다. 저전압 완전 종료 대신 절전과 복귀를 시험했습니다.
-- 재부팅 전후 저널을 비교했습니다. 초기 시험에는 복귀 뒤 콤마 재인식 실패가 있었고, XUSB 드라이버 분리·재연결 시험은 펌웨어 로드 오류 `-5`로 실패했습니다. 후속 로그는 동일 부팅에서 절전 성공 카운터 14회, 실패 0회, 복귀 직후 콤마 USB 재인식 사례와 `host` 상태를 보여줍니다. 이 결과는 USB 재연결까지 검증합니다.
-- 시동이 켜져 있는 동안 절전 금지, 시동이 꺼진 뒤 5분 절전은 **미적용**입니다. ACC 감지선은 없고 USB 장치 유무를 시동 상태처럼 사용 중입니다. 별도의 시동 상태 전달 및 확인 절차가 필요합니다.
-- 핀 헤더 LED를 절전 때 끄는 동작은 적용·검증 기록이 없습니다.
+```bash
+/opt/jetlink/current/bin/jetlink-server --version
+systemctl is-active jetlink-server
+```
 
-## N16 KR v8 세션 끊김
+각각 `0.10.4-ssikssik-n16.2`와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
 
-- 19:03:49와 19:04:49에 Jetson이 각각 1프레임과 4프레임을 처리한 직후 콤마에서 세션을 종료했습니다. 같은 시각 콤마 `modeld`는 `invalid route map or server`를 기록했습니다.
-- 지도 입력이 256×256 `uint8` NumPy 배열인데 Jetlink 전송부는 65,536바이트를 요구했습니다. 콤마 쪽에서 배열을 바이트로 변환하도록 수정했습니다. 관련 테스트 49개가 통과했습니다. [코드 변경](https://github.com/ssikssik/ssikssik-pilot/commit/f16823ee5)
-- 콤마에 해당 변경을 설치하고 C-to-C에서 지도 입력과 함께 출력이 안정적으로 유지되는지 확인하는 작업은 남아 있습니다.
+## 4. 주행 모델 준비와 콤마 연결
 
-## 재검증 순서
+1. **모델 파일과 TensorRT 엔진은 별도로 준비합니다.** [모델 준비와 연결 확인](install.md#4-모델-준비와-연결-확인)에 따라 Jetson에서 사용할 모델의 엔진을 빌드하세요.
+2. Jetson과 콤마를 USB-C 데이터 케이블로 연결하고 콤마에서 Jetlink USB를 켠 뒤 준비한 모델을 선택하세요.
+3. Jetson에서 `lsusb -d 1209:0001`로 콤마 인식을 확인하고, 콤마에서 선택한 모델의 출력이 계속 들어오는지 확인하세요.
 
-1. 정차 상태에서 콤마와 Jetson을 C-to-C로 연결합니다. Jetson의 USB 역할, 장치 인식, Jetlink 서비스, 콤마에 들어오는 모델 프레임을 확인합니다.
-2. 시동을 끈 뒤 5분 이상 기다리고, 절전 성공 카운터와 커널의 절전 진입·종료를 확인합니다.
-3. 케이블과 Jetson DC 전원을 유지한 채 시동을 켭니다. USB 재인식과 N16 출력 재개를 각각 확인합니다.
-4. 경로 지도가 들어오는 구간에서는 양쪽 로그 시각을 맞춰, 프레임이 연속해서 들어오는지와 세션 오류가 재발하는지를 확인합니다.
+새 설치의 기본 설정에서는 콤마 USB 장치가 5분 동안 보이지 않으면 Jetson이 절전을 시도합니다. 이 타이머는 USB 연결 상태를 기준으로 작동합니다.
 
-이 저장소에는 정리 문서와 측정표를 보관합니다. 원본 로그, 접속 정보, 펌웨어 이미지, APK, 모델 및 엔진 바이너리는 포함하지 않습니다.
+Orin Nano 8GB에서 엔진 빌드, 처리 속도, 절전 복귀는 아직 실기 검증 전입니다.
+
+[상세 설치 가이드](install.md) · [모델 39개 처리 시간](models.md) · [설치 및 절전 시험 기록](history.md)

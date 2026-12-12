@@ -78,4 +78,4 @@ MODEL_REF='registry-model-reference'
 1. 정차한 상태에서 DC 전원을 유지하고 콤마와 Jetson을 C-to-C로 연결합니다. 콤마에서 Jetlink USB를 켜고 N16 KR v8을 선택합니다.
 2. Jetson에서 `cat /sys/class/usb_role/*/role`의 `host`, `lsusb -d 1209:0001`의 장치 인식, 서비스 로그의 USB 장치 연결 및 추론 프레임을 확인합니다.
 3. 경로 지도가 들어오는 상태에서 콤마의 `modeld`가 `invalid route map or server`를 기록하는지 확인합니다. 해당 오류 수정은 콤마 쪽 변경입니다. [ssikssik-pilot 수정 커밋](https://github.com/ssikssik/ssikssik-pilot/commit/f16823ee5)
-4. 절전과 복귀는 [작업 기록의 재검증 순서](README.md#재검증-순서)대로 확인합니다. USB 인식과 모델 출력 재개를 각각 확인합니다.
+4. 절전과 복귀는 [작업 기록의 재검증 순서](history.md#재검증-순서)대로 확인합니다. USB 인식과 모델 출력 재개를 각각 확인합니다.
