@@ -1,6 +1,7 @@
 """Stage an N16 release on the host, then send it over the Jetson USB console."""
 import argparse
 import base64
+from contextlib import ExitStack
 import hashlib
 from pathlib import Path
 import re
@@ -9,10 +10,13 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
+
+import model_setup as models
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "offline"
-BLOCK = 48 * 1024
+BLOCK = models.BLOCK
 
 # Executed by the Jetson's Python. Base64 keeps shell control bytes off the wire.
 # Each block must be acknowledged before the host may send the next one.
@@ -55,6 +59,9 @@ with tempfile.TemporaryDirectory(prefix="ssikssik-") as folder:
     print(token, "INSTALL", flush=True)
     subprocess.run(["sudo", "-n", "bash", folder + "/install-n16.sh",
                     "--parked", "--offline", folder], check=True)
+    if choice:
+        subprocess.run(["sudo", "-n", "python3", "-I", "-X", "utf8", "-u", folder + "/model_setup.py",
+                        "--parked", "--models", choice, "--usb-token", token], check=True)
     subprocess.run(["/opt/jetlink/current/bin/jetlink-server", "--version"], check=True)
     subprocess.run(["systemctl", "is-active", "jetlink-server"], check=True)
 """
@@ -109,17 +116,29 @@ def login(port):
         terminal.console.cleanup()
 
 
-def transfer(port, files):
+def selection(rows):
+    return ",".join(str(models.CATALOG.index(row) + 1) for row in rows) or "server"
+
+
+def transfer(port, files, rows=()):
+    choice = selection(rows) if rows else ""
+    if rows:
+        files = dict(files)
+        for name in ("models.json", "model_setup.py"):
+            files[name] = (ROOT / name).read_bytes()
     token = secrets.token_hex(8)
     manifest = [(name, len(data), hashlib.sha256(data).hexdigest()) for name, data in files.items()]
-    source = f"token={token!r}\nmanifest={manifest!r}\nblock={BLOCK}\n" + RECEIVER
-    encoded = base64.b64encode(source.encode()).decode()
-    command = (f"""sudo -n -v && python3 -I -c "import base64;exec(base64.b64decode('{encoded}'))" """
+    source = f"choice={choice!r}\ntoken={token!r}\nmanifest={manifest!r}\nblock={BLOCK}\n" + RECEIVER
+    encoded = base64.b64encode(zlib.compress(source.encode())).decode()
+    command = (f"""sudo -n -v && python3 -I -c "import base64,zlib;exec(zlib.decompress(base64.b64decode('{encoded}')))" """
                f"""&& printf '\\n%s OK\\n' {token} || printf '\\n%s FAIL\\n' {token}\r""")
     if len(command) >= 4000:
         raise ValueError("USB 초기화 명령이 너무 깁니다.")
     if port.write(command.encode()) != len(command):
         raise IOError("USB 초기화 명령 전송 실패")
+
+    allowed = {row["sha"][:16]: row for row in rows}
+    streams = {}
 
     def expect(event, timeout):
         deadline = time.monotonic() + timeout
@@ -132,6 +151,23 @@ def transfer(port, files):
             pending.clear()
             if line == token + " " + event:
                 return
+            if event == "OK" and line:
+                deadline = time.monotonic() + timeout
+                if line.startswith(token + " READ "):
+                    key = line.split()[-1]
+                    if key not in allowed:
+                        raise ValueError("선택하지 않은 모델 요청")
+                    row = allowed[key]
+                    if key not in streams:
+                        path = models.model_path(CACHE / "models", row)
+                        streams[key] = stack.enter_context(path.open("rb"))
+                    stream = streams[key]
+                    if stream.tell() % (BLOCK * 1024) == 0:
+                        print(f"{row['name']} 전송 {stream.tell()*100//row['size']}%", flush=True)
+                    packet = base64.b64encode(stream.read(BLOCK))
+                    if not packet or port.write(packet) != len(packet):
+                        raise IOError("USB 모델 전송 실패")
+                    continue
             if line == token + " FAIL":
                 raise RuntimeError("젯슨 명령 실패. 로그인과 sudo 인증, 위 오류를 확인하세요.")
             if line and (event == "OK" or line.startswith(("sudo:", "bash:", "python3:", "ValueError:", "TimeoutError:"))):
@@ -149,7 +185,8 @@ def transfer(port, files):
                 raise IOError("USB 전송이 중단됐습니다.")
     expect("INSTALL", 30)
     print("USB 전송 검증 완료. 서버를 설치합니다.", flush=True)
-    expect("OK", 300)
+    with ExitStack() as stack:
+        expect("OK", 3900 if rows else 300)
 
 
 def main():
@@ -158,11 +195,30 @@ def main():
     mode.add_argument("--prepare", action="store_true", help="PC에 설치 파일 다운로드")
     mode.add_argument("--parked", action="store_true", help="정차 상태에서 USB로 설치")
     parser.add_argument("--port", help="COM5 또는 /dev/cu.usbmodem…")
+    parser.add_argument("--models", help="server, n16, all 또는 쉼표로 구분한 모델 번호")
     args = parser.parse_args()
+    saved = CACHE / "selection.txt"
+    if args.prepare:
+        rows = models.select(args.models or "menu")
+        CACHE.mkdir(exist_ok=True)
+        saved.write_text("incomplete", encoding="ascii")
+    else:
+        choice = saved.read_text(encoding="ascii").strip() if saved.exists() else "server"
+        if choice == "incomplete":
+            raise ValueError("준비가 중단됐습니다. --prepare를 다시 실행하세요.")
+        rows = models.select(args.models or choice)
+    print(f"선택한 모델 {len(rows)}개 · {sum(r['size'] for r in rows)/1e9:.2f} GB")
+    directory = CACHE / "models"
     files = package(args.prepare)
     if args.prepare:
+        models.check_space(directory, rows, False)
+        for row in rows:
+            models.ensure_model(directory, row)
+        saved.write_text(selection(rows), encoding="ascii")
         print(f"SHA-256 확인 완료 · {CACHE}")
         return
+    for row in rows:
+        models.verify(models.model_path(directory, row), row)
     import serial
     from serial.tools import list_ports
 
@@ -175,7 +231,7 @@ def main():
     print(f"USB 콘솔 · {device}")
     with serial.Serial(device, 115200, timeout=0.5, write_timeout=20) as port:
         login(port)
-        transfer(port, files)
+        transfer(port, files, rows)
         port.write(b"exit\r")
     print("N16 서버 설치 및 서비스 확인 완료")
 

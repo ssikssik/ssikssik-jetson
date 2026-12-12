@@ -1,11 +1,11 @@
-# ssikssik Jetson · N16 Jetlink 서버 설치
+# ssikssik Jetson · N16 Jetlink 서버 및 주행 모델 설치
 
 **Jetson Orin NX 8GB·16GB와 Orin Nano 8GB**에서 Jetlink 서버를 설치하거나 업데이트할 수 있습니다.
 
 ## 1. 설치 준비
 
 - Jetson에 **JetPack 7.2.1 (Jetson Linux R39.2.1)**과 **TensorRT 런타임**을 준비합니다. 처음 설치한다면 [보드별 JetPack 준비](install.md#1-보드별-jetpack-준비)와 [TensorRT 패키지 설치](install.md#런타임-준비와-수동-설치)를 먼저 확인하세요.
-- **젯슨에 인터넷이 없으면** Windows PC 또는 Mac과 USB-C 데이터 케이블로 연결하세요. **SSH로 설치하려면** 젯슨에서 GitHub에 접속할 수 있어야 합니다.
+- **젯슨에 인터넷이 없으면** Windows PC 또는 Mac과 USB-C 데이터 케이블로 연결하세요. **SSH로 설치하려면** 젯슨에서 GitHub와 선택한 모델 배포 사이트에 접속할 수 있어야 합니다.
 - 두 방식 모두 젯슨의 초기 계정 설정을 마치고 `sudo` 권한을 준비하세요.
 - 설치 중 Jetlink 서비스가 재시작됩니다. 차량에 연결된 경우 정차한 뒤 실행하세요.
 
@@ -16,13 +16,32 @@
 | Windows | [PowerShell에서 USB 연결](#windows-usb) | [PowerShell에서 SSH 연결](#windows-ssh) |
 | macOS | [터미널에서 USB 연결](#macos-usb) | [터미널에서 SSH 연결](#macos-ssh) |
 
+### 설치할 모델 선택
+
+Windows와 Mac에서 같은 메뉴를 사용합니다. **USB는 PC에서 준비할 때**, **SSH는 젯슨 로그인과 sudo 인증 후** 번호를 입력하세요. 어느 쪽이든 서버를 설치하고 선택한 모델의 SHA-256을 검사한 뒤 젯슨에서 TensorRT 엔진을 하나씩 빌드하고 로드합니다.
+
+| 번호 | 설치 항목 | 모델 다운로드 용량 |
+|---|---|---:|
+| 1 | 서버만 설치 또는 업데이트 | 0 GB |
+| 2 | N16 Nav, N16 KR v5, N16 KR v8 | 약 2.44 GB |
+| 3 | N16을 포함한 빅모델 39개 전체 | 약 37.81 GB |
+| 4 | 목록에서 모델 번호를 직접 입력 | 선택에 따라 다름 |
+
+**N16 KR v8만 쓰려면 4번을 고르고 `11`을 입력하세요.** 여러 모델은 `3,9,11`처럼 입력합니다. [모델 번호와 파일 크기](model-list.md)를 참고하세요. 서버만 설치하면 기존 모델을 유지하며 엔진을 새로 빌드하지 않습니다.
+
+- 전체 설치 시 USB 준비용 PC에는 40 GB 이상, 젯슨의 기본 캐시 경로 `/mnt/data/jetlink`에는 여유 공간 85 GB 이상을 권장합니다. 실제 엔진 크기는 장치와 런타임에 따라 달라집니다.
+- 모델 전송과 빌드 동안 Jetlink 서비스가 중지됩니다. USB 시리얼로 전체 모델을 전송하면 여러 시간이 걸릴 수 있습니다. 완료할 때까지 차량을 운행하지 말고 전원과 연결을 유지하세요. PC 자동 잠자기도 꺼 두세요.
+- 중단되면 같은 선택으로 다시 실행하세요. 완료된 모델은 체크섬을 확인해 재사용하고 호환되는 엔진은 다시 로드합니다. 전송 중이던 파일은 처음부터 다시 받습니다. 기존 모델 선택은 유지합니다.
+
 ### C-to-C 오프라인 설치
 
 PC에 Python 3.9 이상과 `curl`을 준비하세요. [저장소 ZIP](https://github.com/ssikssik/ssikssik-jetson/archive/refs/heads/main.zip)을 받아 압축을 풀고 **install-usb.py가 있는 폴더**에서 터미널을 엽니다. Windows와 macOS 모두 [같은 USB 설치 스크립트](install-usb.py)를 사용합니다.
 
-1. PC에 인터넷이 연결돼 있을 때 아래의 **준비 명령**을 실행합니다. `--prepare`가 서버 번들과 체크섬을 `offline` 폴더에 저장합니다. 준비를 마치면 PC와 젯슨 모두 인터넷 없이 설치할 수 있습니다.
+1. PC에 인터넷이 연결돼 있을 때 아래의 **준비 명령**을 실행합니다. `--prepare`가 서버 번들, 체크섬, 선택한 모델과 선택 내역을 `offline` 폴더에 저장합니다. 준비를 마치면 PC와 젯슨 모두 인터넷 없이 설치할 수 있습니다.
 2. 젯슨에 DC 전원을 공급하고 복구 점퍼를 뺀 상태로 정상 부팅합니다. 콤마 대신 PC를 젯슨의 USB 장치 모드 지원 포트에 C-to-C로 연결합니다. 열려 있는 시리얼 터미널은 닫습니다.
 3. 아래의 **설치 명령**을 실행하고 Enter를 눌러 젯슨에 직접 로그인합니다. `sudo -v`로 인증하고 명령 프롬프트가 돌아오면 **Ctrl + ]** 를 누르세요. 파일 전송, SHA-256 검증, 설치 및 서비스 확인이 이어집니다.
+
+메뉴를 생략하려면 준비 명령 끝에 `--models server`, `--models n16`, `--models all` 또는 `--models 3,9,11`을 붙이세요. 설치 명령은 저장한 선택을 그대로 사용합니다. 준비 중 오류가 나면 `--prepare`부터 다시 실행하세요.
 
 #### Windows USB
 
@@ -78,7 +97,7 @@ $file = Join-Path $env:TEMP ('ssikssik-' + [guid]::NewGuid() + '.ps1'); try { In
 
 [Windows 설치 방법](install.md#windows) · [PowerShell 스크립트](install-n16.ps1)
 
-### Jetson 터미널에서 직접 설치
+### Jetson 터미널에서 서버만 직접 설치
 
 ```bash
 installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked
@@ -99,7 +118,7 @@ systemctl is-active jetlink-server
 
 ## 4. 주행 모델 준비와 콤마 연결
 
-1. **모델 파일과 TensorRT 엔진은 별도로 준비합니다.** [모델 준비와 연결 확인](install.md#4-모델-준비와-연결-확인)에 따라 Jetson에서 사용할 모델의 엔진을 빌드하세요.
+1. 2~4번을 선택했다면 `모델 …개 TensorRT 준비 완료`와 마지막 `active`를 확인하세요. 서버만 설치한 경우 같은 스크립트를 다시 실행해 모델을 추가하거나 [수동 빌드](install.md#4-모델-준비와-연결-확인)를 이용하세요.
 2. Jetson과 콤마를 USB-C 데이터 케이블로 연결하고 콤마에서 Jetlink USB를 켠 뒤 준비한 모델을 선택하세요.
 3. Jetson에서 `lsusb -d 1209:0001`로 콤마 인식을 확인하고, 콤마에서 선택한 모델의 출력이 계속 들어오는지 확인하세요.
 
