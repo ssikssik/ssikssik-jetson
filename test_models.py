@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
@@ -13,12 +14,27 @@ class ModelTests(unittest.TestCase):
     def test_menu(self):
         self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 39)
         for answers, numbers in [(["1"], []), (["2"], [9, 10, 11]),
-                                 (["3"], list(range(1, 40))), (["4", "11, 2,11"], [11, 2])]:
+                                 (["3"], list(range(1, 40)))]:
             with patch("builtins.input", side_effect=answers), patch("builtins.print"):
                 self.assertEqual(models.select("menu"), [models.CATALOG[i-1] for i in numbers])
         for invalid in ("", "0", "40", "1,", "-1"):
             with self.assertRaises(ValueError):
                 models.select(invalid)
+
+    def test_checklist(self):
+        def run(keys):
+            with patch("builtins.input", return_value="4"), patch("builtins.print"), \
+                 patch.object(models, "keyboard", return_value=nullcontext(iter(keys).__next__)):
+                return models.select("menu")
+
+        self.assertEqual(run(["down"] * 8 + [" ", "down", " ", " ", "down", " ", "\r"]), models.select("9,11"))
+        self.assertEqual(run(["a", "\r"]), models.CATALOG)
+        self.assertEqual(run(["a", "a", "\r", "up", " ", "\n"]), models.select("39"))
+        with self.assertRaises(SystemExit):
+            run([" ", "q"])
+        self.assertEqual(models.windows_key(iter("\xe0P").__next__), "down")
+        self.assertEqual(models.windows_key(iter("\x00H").__next__), "up")
+        self.assertIn("[x] 11. N16 KR v8", "".join(models.checklist_lines(10, {10}, 10)))
 
     def test_cache_and_checksums(self):
         row = dict(name="test", size=3, sha=hashlib.sha256(b"abc").hexdigest())

@@ -1,6 +1,7 @@
 """Model selection and verified downloads on PC or Jetson. Build only on Jetson."""
 import argparse
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -21,14 +23,115 @@ BLOCK = 48 * 1024
 BEHAVIOR_SOURCE = "ef60867c007aae2da342f84fb5689e2801a1ff9affacecb32acd9f0a89614332"
 
 
+def windows_key(read):
+    key = read()
+    if key in ("\x00", "\xe0"):
+        return {"H": "up", "P": "down"}.get(read(), "")
+    return key
+
+
+def terminal_key():
+    import select as polling
+
+    def read(timeout):
+        if not polling.select([0], [], [], timeout)[0]:
+            return ""
+        data = os.read(0, 1)
+        if not data:
+            raise EOFError("터미널 연결이 종료됐습니다.")
+        return data.decode("ascii", errors="ignore")
+
+    key = read(None)
+    if key == "\x1b" and read(0.25) in ("[", "O"):
+        return {"A": "up", "B": "down"}.get(read(0.25), "")
+    return key
+
+
+@contextmanager
+def keyboard():
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise SystemExit("모델 체크 목록은 대화형 터미널에서 열어 주세요.")
+    if os.name == "nt":
+        import ctypes
+        import msvcrt
+
+        kernel = ctypes.windll.kernel32
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdout.fileno()))
+        mode = ctypes.c_ulong()
+        if not kernel.GetConsoleMode(handle, ctypes.byref(mode)) or not kernel.SetConsoleMode(handle, mode.value | 4):
+            raise SystemExit("Windows Terminal에서 다시 실행하세요.")
+        try:
+            yield lambda: windows_key(msvcrt.getwch)
+        finally:
+            kernel.SetConsoleMode(handle, mode.value)
+    else:
+        import termios
+        import tty
+
+        original = termios.tcgetattr(0)
+        try:
+            tty.setcbreak(0)
+            yield terminal_key
+        finally:
+            termios.tcsetattr(0, termios.TCSADRAIN, original)
+
+
+def checklist_lines(cursor, checked, height):
+    count = len(CATALOG)
+    visible = max(1, min(count, height - 6))
+    start = max(0, min(cursor - visible // 2, count - visible))
+    size = sum(CATALOG[i]["size"] for i in checked)
+    lines = [f"ssikssik Jetlink   |   모델 선택   {len(checked)}/{count}개   {size/1e9:.2f} GB",
+             "↑ ↓ 이동   Space 체크   Enter 확정   Q 취소",
+             "A 전체 선택 / 해제", ""]
+    for i in range(start, start + visible):
+        row = CATALOG[i]
+        marker = ">" if i == cursor else " "
+        box = "[x]" if i in checked else "[ ]"
+        line = f"{marker} {box} {i+1:2}. {row['name']:<23} {row['size']/1e9:5.2f} GB"
+        color = "1;36" if i == cursor else "32" if i in checked else "0"
+        lines.append(f"\033[{color}m{line}\033[0m")
+    lines.append("Enter로 선택 완료" if checked else "모델을 한 개 이상 체크하세요.")
+    return lines
+
+
+def checklist():
+    cursor = 0
+    checked = set()
+    with keyboard() as read:
+        try:
+            print("\033[?1049h\033[?25l", end="")
+            while True:
+                lines = checklist_lines(cursor, checked, shutil.get_terminal_size().lines)
+                print("\033[H\033[2J" + "\n".join(lines), end="", flush=True)
+                key = read()
+                if key in ("q", "Q", "\x03", "\x1b"):
+                    raise SystemExit("모델 선택을 취소했습니다.")
+                if key in ("up", "k"):
+                    cursor = (cursor - 1) % len(CATALOG)
+                elif key in ("down", "j"):
+                    cursor = (cursor + 1) % len(CATALOG)
+                elif key == " ":
+                    checked.symmetric_difference_update({cursor})
+                elif key in ("a", "A"):
+                    checked = set() if len(checked) == len(CATALOG) else set(range(len(CATALOG)))
+                elif key in ("\r", "\n") and checked:
+                    break
+        except KeyboardInterrupt:
+            raise SystemExit("모델 선택을 취소했습니다.") from None
+        finally:
+            print("\033[0m\033[?25h\033[?1049l", end="", flush=True)
+    rows = [CATALOG[i] for i in sorted(checked)]
+    print("선택한 모델 · " + ", ".join(row["name"] for row in rows))
+    return rows
+
+
 def select(choice):
     if choice == "menu":
         print("1. 서버만   2. N16 3개   3. 전체 39개   4. 직접 선택")
         choice = input("설치 방식 [1-4] ").strip()
         if choice == "4":
-            for number, row in enumerate(CATALOG, 1):
-                print(f"{number:2}. {row['name']}  ({row['size'] / 1e9:.2f} GB)")
-            choice = input("모델 번호를 쉼표로 구분하세요 ").strip()
+            return checklist()
         else:
             choice = {"1": "server", "2": "n16", "3": "all"}.get(choice, "")
     if choice == "server":
