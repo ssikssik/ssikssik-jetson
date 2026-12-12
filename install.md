@@ -1,0 +1,61 @@
+# Jetson Orin NX에 JetPack과 Jetlink 설치하기
+
+재설치 기준은 **Yahboom Orin SUPER 캐리어보드, Orin NX 8GB, KIOXIA 256GB NVMe, JetPack 7.2.1 / Jetson Linux R39.2.1**입니다. 이 문서는 당시 구성의 재설치 절차입니다.
+
+## 1. QSPI와 NVMe 준비
+
+1. Jetson 모듈과 캐리어보드 모델을 실물에서 확인합니다. 다른 NVMe나 외장 저장장치는 분리하고, 초기화할 NVMe의 모델과 용량을 확인합니다. 플래시 중 해당 NVMe의 기존 데이터는 지워집니다.
+2. 이전 Carrot 이미지에서 처음 전환하거나 QSPI 버전이 불명확하면, Yahboom의 Orin NX SUPER용 JetPack 7.2.1 부트로더 갱신 절차를 먼저 따릅니다. [Yahboom 설치 안내](https://www.yahboom.net/study/Orin-NX-SUPER/21381)
+3. Linux 플래시 호스트에서 R39.2.1 BSP `Jetson_Linux_R39.2.1_aarch64.tbz2`와 같은 버전의 샘플 루트 파일시스템을 준비합니다. 루트 파일시스템을 BSP의 `Linux_for_Tegra/rootfs`에 풀고, NVIDIA 가이드의 준비 및 외장 NVMe용 initrd 플래시 절차를 따릅니다. **보드 프로필과 QSPI 설정은 제조사의 해당 보드 지침**을 사용합니다. 이 장치에서 확인한 프로필은 P3768 SUPER였습니다. [NVIDIA R39.2.1 플래시 가이드](https://docs.nvidia.com/jetson/archives/r39.2.1/DeveloperGuide/SD/FlashingSupport.html)
+4. DC 전원을 뺀 뒤 보드 설명서에 표시된 `FC REC`와 `GND`를 연결합니다. 복구 USB 포트를 호스트에 연결하고 DC 전원을 넣습니다. Linux에서 `lsusb -d 0955:`로 NVIDIA 복구 장치가 보이는지 확인합니다. QSPI와 NVMe 플래시가 끝나면 DC를 끄고 복구 점퍼를 뺀 뒤 정상 부팅합니다.
+
+기존 맥 작업에서는 Linux 게스트와 USB 전달을 사용했습니다. USB 장치가 보이는데 첫 전송에서 멈춘 사례가 있어 복구 단계에서 USB 2.0 전달 경로도 사용했습니다. 보드 조회와 플래시를 반복해야 한다면 제조사 절차에 맞는 Linux 호스트를 사용하는 편이 재현하기 쉽습니다. [NVIDIA R39.2.1 플래시 가이드](https://docs.nvidia.com/jetson/archives/r39.2.1/DeveloperGuide/SD/FlashingSupport.html)
+
+## 2. 첫 부팅 확인
+
+첫 부팅에서 로컬 계정을 만들고 아래 명령을 실행합니다. `arm64`, `R39` 및 `REVISION: 2.1`, 대상 NVMe 모델을 확인합니다. 깊은 절전을 쓸 장치라면 `mem_sleep`에 `deep`이 있어야 합니다.
+
+```sh
+dpkg --print-architecture
+head -n 1 /etc/nv_tegra_release
+lsblk -d -o NAME,MODEL,SIZE
+cat /sys/power/mem_sleep
+lspci -nnk | grep -A3 -i 'network controller'
+```
+
+AX210을 쓰는 경우 출력에 `iwlwifi`가 잡히는지 확인합니다. 네트워크 설정 뒤 `ip -br addr`와 `nmcli device status`로 연결을 확인합니다.
+
+## 3. Jetlink와 TensorRT 설치
+
+1. 기반 설치에는 [ZoomPilot Jetlink](https://github.com/zoompilot/zoompilot) 계열의 Linux aarch64 서버를 사용했습니다. 기존 장치와 같은 N16 구성을 재현하려면 **백업해 둔 ssikssik N16 서버 번들** `jetlink-server-0.10.4-ssikssik-n16.2-linux-aarch64.tar.gz`와 체크섬, 모델 레지스트리 및 사용할 모델 파일을 준비합니다. 이 문서 저장소에는 설치 바이너리가 들어 있지 않습니다.
+2. 당시 최소 구성은 JetPack과 맞는 ARM64 TensorRT 10.16.2.10 / CUDA 13.2 계열 패키지 `libnvinfer10`, `libnvinfer-plugin10`, `libnvonnxparsers10` 세 가지였습니다. 일치하는 패키지 파일을 준비한 뒤 `sudo apt-get -s --no-remove --no-install-recommends install ./libnvinfer10_*.deb ./libnvinfer-plugin10_*.deb ./libnvonnxparsers10_*.deb`로 설치 계획을 확인합니다. 검토 후 같은 명령에서 `-s`를 빼고 설치합니다.
+3. 번들이 있는 디렉터리에서 `sha256sum -c <번들체크섬파일>`을 실행합니다. 새 버전 디렉터리에 풀고 `bin/jetlink-server --version`과 `bin/jetlink-server backends --backend trt`로 서버 버전과 `trt: usable` 여부를 확인합니다.
+4. 서버 릴리스는 `/opt/jetlink/<버전>` 아래에 두고 `/opt/jetlink/current`로 활성 버전을 가리킵니다. 새 설치에서는 **기반 릴리스에 포함된** `share/jetlink/systemd/jetlink-server.service`, `share/jetlink/udev/99-jetlink-usb-wakeup.rules`, Jetson용 GPU 서비스 설정을 설치한 뒤 해당 릴리스의 서비스 환경 파일을 사용합니다. 기존 설치를 갱신할 때는 서비스 환경 파일과 이전 릴리스 디렉터리를 백업한 뒤 전환합니다.
+5. 기존 환경은 `/etc/jetlink/server.env`에서 `JETLINK_CACHE_DIR=/mnt/data/jetlink`, `JETLINK_SLEEP_AFTER=300`을 사용합니다. 이 300초는 **USB 장치가 사라진 뒤**부터이며 시동 신호와 연동되지 않습니다. 서비스가 시작되기 전에 캐시 저장소가 마운트돼 있어야 합니다. 새로 설치한 udev 규칙과 서비스 파일을 반영한 뒤 아래 명령을 실행합니다.
+
+```sh
+sudo udevadm control --reload-rules
+sudo systemctl daemon-reload
+sudo systemctl enable --now jetlink-server
+systemctl is-active jetlink-server
+systemctl is-enabled jetlink-server
+journalctl -u jetlink-server -n 40 --no-pager
+```
+
+## 4. 모델 준비와 연결 확인
+
+레지스트리 파일은 `/mnt/data/jetlink/registry/index.json`, 모델과 엔진은 각각 캐시 아래 `models/`와 `engines/`를 사용했습니다. 사용할 모델 파일을 확인한 다음 Jetson에서 TensorRT 엔진을 준비합니다. 아래 `MODEL_REF`는 레지스트리에 등록된 모델 참조로 바꿉니다.
+
+```sh
+SERVER=/opt/jetlink/current/bin/jetlink-server
+CACHE=/mnt/data/jetlink
+MODEL_REF='registry-model-reference'
+"$SERVER" models resolve "$MODEL_REF" --cache "$CACHE" --json
+"$SERVER" models prepare "$MODEL_REF" --backend trt --cache "$CACHE"
+"$SERVER" models inventory --cache "$CACHE"
+```
+
+1. 정차한 상태에서 DC 전원을 유지하고 콤마와 Jetson을 C-to-C로 연결합니다. 콤마에서 Jetlink USB를 켜고 N16 KR v8을 선택합니다.
+2. Jetson에서 `cat /sys/class/usb_role/*/role`의 `host`, `lsusb -d 1209:0001`의 장치 인식, 서비스 로그의 USB 장치 연결 및 추론 프레임을 확인합니다.
+3. 경로 지도가 들어오는 상태에서 콤마의 `modeld`가 `invalid route map or server`를 기록하는지 확인합니다. 해당 오류 수정은 콤마 쪽 변경입니다. [ssikssik-pilot 수정 커밋](https://github.com/ssikssik/ssikssik-pilot/commit/f16823ee5)
+4. 절전과 복귀는 [작업 기록의 재검증 순서](README.md#재검증-순서)대로 확인합니다. USB 인식과 모델 출력 재개를 각각 확인합니다.
