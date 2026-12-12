@@ -27,9 +27,9 @@ AX210을 쓰는 경우 출력에 `iwlwifi`가 잡히는지 확인합니다. 네�
 
 ## 3. Jetlink와 TensorRT 설치
 
-1. 기반 설치에는 [ZoomPilot Jetlink](https://github.com/zoompilot/zoompilot) 계열의 Linux aarch64 서버를 사용했습니다. 기존 장치와 같은 N16 구성을 재현하려면 **백업해 둔 ssikssik N16 서버 번들** `jetlink-server-0.10.4-ssikssik-n16.2-linux-aarch64.tar.gz`와 체크섬, 모델 레지스트리 및 사용할 모델 파일을 준비합니다. 이 문서 저장소에는 설치 바이너리가 들어 있지 않습니다.
+1. 기반 설치에는 [ZoomPilot Jetlink](https://github.com/zoompilot/zoompilot) 계열의 Linux aarch64 서버를 사용했습니다. 기존 장치와 같은 N16 구성을 재현하려면 **ssikssik N16 서버 번들** `jetlink-server-0.10.4-ssikssik-n16.2-linux-aarch64.tar.gz`와 체크섬, 모델 레지스트리 및 사용할 모델 파일을 준비합니다. 서버 번들과 체크섬은 [비공개 릴리스 v0.10.4-ssikssik-n16.2](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-n16.2)에서 내려받을 수 있습니다.
 2. 당시 최소 구성은 JetPack과 맞는 ARM64 TensorRT 10.16.2.10 / CUDA 13.2 계열 패키지 `libnvinfer10`, `libnvinfer-plugin10`, `libnvonnxparsers10` 세 가지였습니다. 일치하는 패키지 파일을 준비한 뒤 `sudo apt-get -s --no-remove --no-install-recommends install ./libnvinfer10_*.deb ./libnvinfer-plugin10_*.deb ./libnvonnxparsers10_*.deb`로 설치 계획을 확인합니다. 검토 후 같은 명령에서 `-s`를 빼고 설치합니다.
-3. 번들이 있는 디렉터리에서 `sha256sum -c <번들체크섬파일>`을 실행합니다. 새 버전 디렉터리에 풀고 `bin/jetlink-server --version`과 `bin/jetlink-server backends --backend trt`로 서버 버전과 `trt: usable` 여부를 확인합니다.
+3. 번들이 있는 디렉터리에서 `sha256sum -c jetlink-server-0.10.4-ssikssik-n16.2-linux-aarch64.tar.gz.sha256`을 실행합니다. 새 버전 디렉터리에 풀고 `bin/jetlink-server --version`과 `bin/jetlink-server backends --backend trt`로 서버 버전과 `trt: usable` 여부를 확인합니다.
 4. 서버 릴리스는 `/opt/jetlink/<버전>` 아래에 두고 `/opt/jetlink/current`로 활성 버전을 가리킵니다. 새 설치에서는 **기반 릴리스에 포함된** `share/jetlink/systemd/jetlink-server.service`, `share/jetlink/udev/99-jetlink-usb-wakeup.rules`, Jetson용 GPU 서비스 설정을 설치한 뒤 해당 릴리스의 서비스 환경 파일을 사용합니다. 기존 설치를 갱신할 때는 서비스 환경 파일과 이전 릴리스 디렉터리를 백업한 뒤 전환합니다.
 5. 기존 환경은 `/etc/jetlink/server.env`에서 `JETLINK_CACHE_DIR=/mnt/data/jetlink`, `JETLINK_SLEEP_AFTER=300`을 사용합니다. 이 300초는 **USB 장치가 사라진 뒤**부터이며 시동 신호와 연동되지 않습니다. 서비스가 시작되기 전에 캐시 저장소가 마운트돼 있어야 합니다. 새로 설치한 udev 규칙과 서비스 파일을 반영한 뒤 아래 명령을 실행합니다.
 
