@@ -5,10 +5,22 @@
 ## 1. 설치 준비
 
 - Jetson에 **JetPack 7.2.1 (Jetson Linux R39.2.1)**과 **TensorRT 런타임**을 준비합니다. 처음 설치한다면 [보드별 JetPack 준비](install.md#1-보드별-jetpack-준비)와 [TensorRT 패키지 설치](install.md#런타임-준비와-수동-설치)를 먼저 확인하세요.
-- 인터넷에 연결하고 `curl`과 `sudo`를 사용할 수 있는 Jetson 터미널을 엽니다.
+- Jetson에서 인터넷에 연결하고 `curl`과 `sudo`를 사용할 수 있는지 확인하세요.
 - 설치 중 Jetlink 서비스가 재시작됩니다. 차량에 연결된 경우 정차한 뒤 실행하세요.
 
 ## 2. 한 줄 설치
+
+### Windows PowerShell에서 SSH로 설치
+
+정차한 상태에서 `user@192.168.1.100`을 젯슨 계정과 IP 주소로 바꿔 실행하세요. Windows에 OpenSSH 클라이언트가 필요합니다.
+
+```powershell
+$file = Join-Path $env:TEMP ('ssikssik-' + [guid]::NewGuid() + '.ps1'); try { Invoke-WebRequest -UseBasicParsing -ErrorAction Stop https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.ps1 -OutFile $file; & $file -Jetson 'user@192.168.1.100' -Parked } finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+```
+
+[Windows 설치 방법](install.md#windows) · [PowerShell 스크립트](install-n16.ps1)
+
+### Jetson 터미널에서 직접 설치
 
 ```bash
 installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked
@@ -17,6 +29,8 @@ installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssi
 [설치 스크립트](install-n16.sh)가 [N16 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-n16.2)을 내려받아 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
 
 ## 3. 설치 확인
+
+Windows 설치기는 아래 확인까지 자동으로 실행합니다. 직접 확인할 때는 Jetson 터미널에서 실행하세요.
 
 ```bash
 /opt/jetlink/current/bin/jetlink-server --version

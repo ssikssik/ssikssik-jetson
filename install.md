@@ -35,6 +35,20 @@ AX210을 쓰는 경우 출력에 `iwlwifi`가 잡히는지 확인합니다. 네�
 
 ## 3. Jetlink와 TensorRT 설치
 
+### Windows
+
+Windows PowerShell 5.1 또는 PowerShell 7에서 [설치 스크립트](install-n16.ps1)를 내려받아 실행합니다. PC에서 젯슨으로 SSH 접속이 가능하고 젯슨에서 GitHub에 접속할 수 있어야 합니다. USB-C로 연결했다면 USB 네트워크에 할당된 젯슨 IP를 사용하세요.
+
+1. Windows PowerShell에서 `Get-Command ssh.exe`로 OpenSSH 클라이언트를 확인하세요. 명령을 찾지 못하면 Windows 선택적 기능에서 OpenSSH 클라이언트를 설치하세요.
+2. 차량을 정차하고 [README의 한 줄 명령](README.md#2-한-줄-설치)을 실행하세요. 파일을 직접 내려받았다면 저장한 폴더에서 아래 예시의 계정과 IP를 바꿔 실행하세요. SSH 포트를 변경한 경우에만 `-Port 22`의 숫자를 바꿉니다.
+
+```powershell
+.\install-n16.ps1 -Jetson 'user@192.168.1.100' -Port 22 -Parked
+```
+
+3. 첫 연결 시 젯슨의 SSH 호스트 지문을 확인하세요. 로그인과 sudo 인증 요청이 나오면 터미널에 입력합니다.
+4. 젯슨에서 설치 스크립트의 SHA-256을 검증한 다음 서버 번들 검증과 설치를 진행합니다. 마지막에 `0.10.4-ssikssik-n16.2`와 `active`가 표시되면 [모델 준비](#4-모델-준비와-연결-확인)로 이동하세요.
+
 ### N16 서버 한 줄 설치
 
 Orin NX와 Orin Nano 8GB 모두 JetPack 7.2.1과 TensorRT 런타임을 준비한 뒤 정차 상태에서 Jetson 터미널에서 실행합니다.
