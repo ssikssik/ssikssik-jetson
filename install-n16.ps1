@@ -26,13 +26,13 @@ $remoteCommand = @'
 set -e
 folder=$(mktemp -d /tmp/ssikssik-n16.XXXXXXXX)
 trap 'rm -rf -- $folder' EXIT
-base=https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/e594b6970b2f8d7cf1ea86438f302eac52e6704f
+base=https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/a85572b870c07bf6477dbf96e20df0a47a5ff4e9
 curl -fsSL --retry 3 $base/install-n16.sh -o $folder/install-n16.sh
-echo 4e236c0fcfba8a98f040655cba2f8f8972f676e7af9ffa75cefb7fce0a6edf51 $folder/install-n16.sh | sha256sum -c -
+echo 4e11e96962b51222c3004da32fe05959bc021e71c2782e708d15d6f63b38220d $folder/install-n16.sh | sha256sum -c -
 curl -fsSL --retry 3 $base/model_setup.py -o $folder/model_setup.py
-echo 7fe705ae66e131371bbd102ee169283614a5bc5d3de3e986f48db7cb4540b2f7 $folder/model_setup.py | sha256sum -c -
+echo 44f226a9ba42a45d21682720e6a38b37a6c6a90f1038d0265f9489bd8b371f0d $folder/model_setup.py | sha256sum -c -
 curl -fsSL --retry 3 $base/models.json -o $folder/models.json
-echo 7ce1a3acd4bab19626dd0710b354f384974caf47244d006622ec8e9d107d34b4 $folder/models.json | sha256sum -c -
+echo bcf19891460c5fdc3bee239fead23c9f264715b978a27dde1080304c4d294fc4 $folder/models.json | sha256sum -c -
 sudo python3 -I -X utf8 -u $folder/model_setup.py --parked --install-server
 /opt/jetlink/current/bin/jetlink-server --version
 systemctl is-active jetlink-server
