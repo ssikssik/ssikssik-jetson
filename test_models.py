@@ -1,6 +1,8 @@
 from contextlib import nullcontext
 import hashlib
 import json
+import re
+import runpy
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,6 +13,22 @@ import model_setup as models
 
 
 class ModelTests(unittest.TestCase):
+    def test_usb_uses_active_release_not_legacy_metadata(self):
+        folder = Path(__file__).parent
+        text = (folder / "install-n16.sh").read_text()
+        self.assertEqual(re.findall(r"^version=(\S+)$", text, re.M), ["0.10.4-ssikssik-n16.5"])
+        legacy, = re.findall(r"^sha256=([a-f0-9]{64})$", text, re.M)
+        version, = re.findall(r"^readonly version=(\S+)$", text, re.M)
+        digest, = re.findall(r"^readonly sha256=([a-f0-9]{64})$", text, re.M)
+        self.assertRegex(version, r"^0\.10\.4-ssikssik-0\.[1-9][0-9]*$")
+        self.assertNotEqual(legacy, digest)
+        package = runpy.run_path(str(folder / "install-usb.py"))["package"]
+        with tempfile.TemporaryDirectory() as tmp:
+            package.__globals__["CACHE"] = Path(tmp)
+            with self.assertRaises(FileNotFoundError) as exc:
+                package(False)
+            self.assertEqual(Path(exc.exception.filename).name, f"jetlink-server-{version}-linux-aarch64.tar.gz.sha256")
+
     def test_menu(self):
         self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 40)
         for answers, numbers in [(["1"], []), (["2"], [9, 10, 11]),

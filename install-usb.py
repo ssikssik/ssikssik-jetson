@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix="ssikssik-") as folder:
 
 def package(prepare):
     installer = (ROOT / "install-n16.sh").read_bytes().replace(b"\r\n", b"\n")
-    settings = dict(re.findall(r"^(version|sha256)=([\w.-]+)$", installer.decode(), re.M))
+    settings = dict(re.findall(r"^readonly (version|sha256)=([\w.-]+)$", installer.decode(), re.M))
     version = settings["version"]
     archive = f"jetlink-server-{version}-linux-aarch64.tar.gz"
     names = (archive + ".sha256", archive)

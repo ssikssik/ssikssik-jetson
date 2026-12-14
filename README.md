@@ -1,4 +1,4 @@
-# ssikssik Jetson · N16 Jetlink 서버 및 주행 모델 설치
+# ssikssik Jetson · Jetlink 서버 및 주행 모델 설치
 
 **Jetson Orin NX 8GB·16GB와 Orin Nano 8GB**에서 Jetlink 서버를 설치하거나 업데이트할 수 있습니다.
 
@@ -35,8 +35,10 @@ Windows와 Mac에서 같은 메뉴를 사용합니다. **USB는 PC에서 준비�
 
 #### 콤마 업데이트로 젯슨 서버도 갱신하기
 
-1. **최초 한 번** 젯슨에 `0.10.4-ssikssik-n16.4` 이상을 설치합니다. 아래의 USB 또는 SSH 설치 메뉴에서 **1번**을 선택합니다. 오프라인 설치라면 최신 저장소에서 준비 명령을 다시 실행하세요.
-2. 이후 [ssikssik-pilot](https://github.com/ssikssik/ssikssik-pilot)에서 새 서버 버전과 SHA-256을 포함한 변경을 받아 콤마를 재시작합니다. Jetlink USB를 켜고 C to C 연결을 유지하세요.
+서버 버전 `0.10.4-ssikssik-0.5`에서 앞의 `0.10.4`는 기반 Jetlink 버전이고, 마지막 `0.5`는 ssikssik 자체 버전입니다. 모델 종류와 무관합니다.
+
+1. **기존 n16.4 사용자는 수동 재설치가 필요 없습니다.** 콤마에서 [ssikssik-pilot](https://github.com/ssikssik/ssikssik-pilot) 최신 `main`을 받아 재부팅하세요. 최초 설치 또는 n16.3 이하라면 아래 USB나 SSH 설치 메뉴의 **1번**으로 젯슨 서버를 바로 `0.5`로 설치하세요. 오프라인 설치라면 최신 저장소에서 준비 명령을 다시 실행하세요.
+2. Jetlink USB를 켜고 C to C 연결을 유지하세요. `n16.4`에서는 기존 수신기가 인식하는 `n16.5`를 거쳐 `0.5`로 자동 전환합니다. 두 파일을 각각 검증하고 **젯링크 서버가 두 번 재시작**됩니다. 중간 버전에서 멈추면 다음 시동 종료 후 이어서 확인합니다.
 3. **시동을 끄고** 콤마가 인터넷에 연결된 상태에서 기다리세요. 시동이 켜진 P단에서는 자동 업데이트를 시작하지 않습니다. 새 버전이 있을 때만 콤마가 번들을 받고 젯슨에 전달합니다. 젯슨은 콤마를 통해 GitHub의 설치 정보와 체크섬을 직접 확인합니다. 별도 인터넷은 필요 없지만 인증서 검증을 위해 젯슨 시계가 맞아야 합니다.
 4. 서버를 바꾸는 동안 젯링크 연결이 잠시 끊깁니다. 재연결 전까지 전원과 케이블을 유지하세요. 설치 후 실행 확인에 실패하면 이전 서버로 복구를 시도합니다. 자동으로 버전을 내리지는 않습니다.
 
@@ -130,7 +132,7 @@ $file = Join-Path $env:TEMP ('ssikssik-' + [guid]::NewGuid() + '.ps1'); try { In
 installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked
 ```
 
-[설치 스크립트](install-n16.sh)가 [N16 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-n16.4)의 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
+[설치 스크립트](install-n16.sh)가 [Jetlink 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-0.5)의 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
 
 ## 3. 설치 확인
 
@@ -141,7 +143,7 @@ USB 및 SSH 설치기는 아래 확인까지 자동으로 실행합니다. 직�
 systemctl is-active jetlink-server
 ```
 
-각각 `0.10.4-ssikssik-n16.4`와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
+각각 `0.10.4-ssikssik-0.5`와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
 
 ## 콤마에서 신규 모델 받기
 
