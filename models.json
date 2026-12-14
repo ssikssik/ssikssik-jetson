@@ -219,5 +219,11 @@
     "name": "ETCW Driving",
     "size": 768748828,
     "url": "https://huggingface.co/datasets/sunnypilot/sunnypilot_models_v1/resolve/main/models/onnx/ETCW%20Driving%20%28November%2021%2C%202026%29/big_driving_supercombo.onnx"
+  },
+  {
+    "sha": "2cfe2d7873b56a2b7b53b594a9d14fe51afffccdedf6a63dc566c6a25c7f219a",
+    "name": "N16 KR T6w5 (v9)",
+    "size": 817151022,
+    "url": "https://lunabox.myqnapcloud.com/share.cgi?ssid=a23dac96ecbe45f5b3a3d7dbb420dd3f&fid=a23dac96ecbe45f5b3a3d7dbb420dd3f&open=normal&ep="
   }
 ]

@@ -128,7 +128,7 @@ def checklist():
 
 def select(choice):
     if choice == "menu":
-        print(f"1. 서버만   2. N16 3개   3. 전체 {len(CATALOG)}개   4. 직접 선택")
+        print(f"1. 서버만   2. N16 4개   3. 전체 {len(CATALOG)}개   4. 직접 선택")
         choice = input("설치 방식 [1-4] ").strip()
         if choice == "4":
             return checklist()
