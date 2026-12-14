@@ -33,6 +33,15 @@ Windows와 Mac에서 같은 메뉴를 사용합니다. **USB는 PC에서 준비�
 
 **기존 사용자**는 정차 후 메뉴 1번으로 젯슨 서버를 한 번 업데이트하세요. 콤마의 `git pull`만으로는 서버가 바뀌지 않습니다. 기존 모델을 다시 받거나 엔진을 전부 빌드할 필요는 없습니다.
 
+#### 콤마 업데이트로 젯슨 서버도 갱신하기
+
+1. **최초 한 번** 젯슨에 `0.10.4-ssikssik-n16.4` 이상을 설치합니다. 아래의 USB 또는 SSH 설치 메뉴에서 **1번**을 선택합니다. 오프라인 설치라면 최신 저장소에서 준비 명령을 다시 실행하세요.
+2. 이후 [ssikssik-pilot](https://github.com/ssikssik/ssikssik-pilot)에서 새 서버 버전과 SHA-256을 포함한 변경을 받아 콤마를 재시작합니다. Jetlink USB를 켜고 C to C 연결을 유지하세요.
+3. **시동을 끄고** 콤마가 인터넷에 연결된 상태에서 기다리세요. 시동이 켜진 P단에서는 자동 업데이트를 시작하지 않습니다. 새 버전이 있을 때만 콤마가 번들을 받고 젯슨에 전달합니다. 젯슨은 콤마를 통해 GitHub의 설치 정보와 체크섬을 직접 확인합니다. 별도 인터넷은 필요 없지만 인증서 검증을 위해 젯슨 시계가 맞아야 합니다.
+4. 서버를 바꾸는 동안 젯링크 연결이 잠시 끊깁니다. 재연결 전까지 전원과 케이블을 유지하세요. 설치 후 실행 확인에 실패하면 이전 서버로 복구를 시도합니다. 자동으로 버전을 내리지는 않습니다.
+
+업데이트가 안 되면 젯슨에서 `/opt/jetlink/current/bin/jetlink-server --version`으로 버전을 확인하세요. 설치 단계 기록은 `journalctl -u ssikssik-jetlink-update -n 50 --no-pager`로 볼 수 있습니다. 전송을 시도한 버전은 30분간 자동 재시도를 제한합니다. 이후 시동을 끄거나 USB를 다시 연결하면 확인합니다. 필요하면 설치 메뉴 1번으로 직접 갱신할 수 있습니다.
+
 #### SSD 여유 공간과 TensorRT 엔진 관리
 
 `0.10.4-ssikssik-n16.3`부터 TensorRT 엔진 수에 고정 제한이 없습니다. 새 엔진을 빌드하기 직전에 캐시가 있는 디스크에서 **8GB + 해당 ONNX 파일 크기**만큼 여유 공간이 있는지 확인합니다. 예를 들어 ETCW Driving은 ONNX 저장 후 약 8.77GB가 필요합니다. 빌드 후 남는 공간은 실제 엔진 크기에 따라 달라집니다.
@@ -121,7 +130,7 @@ $file = Join-Path $env:TEMP ('ssikssik-' + [guid]::NewGuid() + '.ps1'); try { In
 installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked
 ```
 
-[설치 스크립트](install-n16.sh)가 [N16 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-n16.3)의 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
+[설치 스크립트](install-n16.sh)가 [N16 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-n16.4)의 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
 
 ## 3. 설치 확인
 
@@ -132,7 +141,7 @@ USB 및 SSH 설치기는 아래 확인까지 자동으로 실행합니다. 직�
 systemctl is-active jetlink-server
 ```
 
-각각 `0.10.4-ssikssik-n16.3`와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
+각각 `0.10.4-ssikssik-n16.4`와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
 
 ## 콤마에서 신규 모델 받기
 
