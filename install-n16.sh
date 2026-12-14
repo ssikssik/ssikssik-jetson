@@ -9,8 +9,8 @@ sha256=ea72ded63bacb266cb8d4880cdb390f7c7017b919280c0af7d4bc55cadcdc220
 N16_4_BRIDGE
 
 # Active release for manual, USB, SSH and post-bridge updates.
-readonly version=0.10.4-ssikssik-0.5
-readonly sha256=446072fe84eb3384a6c264711d5f1963c9b60dc2c8c176b49e403176d7e10e63
+readonly version=0.10.4-ssikssik-0.6
+readonly sha256=6df7d401e27145b9ae7270103788ccfb4158ea9cd438f0ab1ecf873772c55eb4
 archive="jetlink-server-$version-linux-aarch64.tar.gz"
 url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$version"
 root=/opt/jetlink
