@@ -73,6 +73,36 @@ class ModelTests(unittest.TestCase):
             models.build_engine(root, row, path)
             self.assertEqual(run.call_args.args[0][-2:], ["--frame-skip", "4"])
 
+    def test_server_owns_plan_space_check(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("shutil.disk_usage") as usage:
+            root = Path(tmp)
+            row = models.CATALOG[-1]
+            usage.return_value.free = 8_000_000_000 + row["size"] - 1
+            with self.assertRaises(OSError):
+                models.check_space(root, [row], True)
+            usage.return_value.free += 1
+            models.check_space(root, [row], True)
+            models.model_path(root, row).touch()
+            usage.return_value.free = 1
+            models.check_space(root, [row], True)
+
+    def test_batch_preserves_preinstall_engine_between_builds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            marker = root / "last-loaded.json"
+            marker.write_bytes(b"original")
+
+            def build(*args):
+                self.assertEqual(marker.read_bytes(), b"original")
+                marker.write_bytes(b"temporary")
+
+            with patch.object(models, "cache_root", return_value=root), patch("signal.signal"), \
+                 patch.object(models, "check_space"), patch.object(models, "ensure_model"), \
+                 patch.object(models, "build_engine", side_effect=build), patch("subprocess.run"), \
+                 patch.object(models, "LOCK", root / "lock"), patch("time.sleep"):
+                models.install(models.select("n16"), None)
+            self.assertEqual(marker.read_bytes(), b"original")
+
     def test_failure_restarts_service_and_restores_pick(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

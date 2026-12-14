@@ -269,7 +269,9 @@ def ensure_model(directory, row, token=None):
 def check_space(directory, rows, build):
     directory.mkdir(parents=True, exist_ok=True)
     missing = sum(r["size"] for r in rows if not model_path(directory, r).exists())
-    needed = missing + (8_000_000_000 + missing if build else 0)
+    # Account for ONNX downloads here. The server checks each plan separately
+    # and can reclaim old plans before building, including for a cached ONNX.
+    needed = missing + (8_000_000_000 if build and missing else 0)
     free = shutil.disk_usage(directory).free
     if free < needed:
         raise OSError(f"{directory} 여유 공간 {free/1e9:.1f} GB, 예상 필요량 {needed/1e9:.1f} GB")
@@ -310,6 +312,16 @@ def interrupted(signum, frame):
     raise InterruptedError("설치가 중단됐습니다.")
 
 
+def restore_selection(saved):
+    for path, data in saved.items():
+        if data is None:
+            path.unlink(missing_ok=True)
+        else:
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+                tmp.write(data)
+            os.replace(tmp.name, path)
+
+
 def install(rows, token):
     import fcntl
 
@@ -333,15 +345,12 @@ def install(rows, token):
                 model = ensure_model(models, row, token)
                 print("TensorRT 빌드 및 로드 확인", row["name"], flush=True)
                 build_engine(cache, row, model)
+                # The next CLI process must still protect the pre-install choice.
+                if index < len(rows):
+                    restore_selection(saved)
         finally:
             try:
-                for path, data in saved.items():
-                    if data is None:
-                        path.unlink(missing_ok=True)
-                    else:
-                        with tempfile.NamedTemporaryFile(dir=cache, delete=False) as tmp:
-                            tmp.write(data)
-                        os.replace(tmp.name, path)
+                restore_selection(saved)
             finally:
                 subprocess.run(["systemctl", "start", SERVICE], check=True)
         time.sleep(3)

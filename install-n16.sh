@@ -2,9 +2,9 @@
 set -euo pipefail
 umask 022
 
-version=0.10.4-ssikssik-n16.2
+version=0.10.4-ssikssik-n16.3
 archive="jetlink-server-$version-linux-aarch64.tar.gz"
-sha256=cedb0318c8eb68bf1adb5d2f84a4d31ddc42dacaa73c4898ea69e42ab3c8cb37
+sha256=d9eae6dc6c46e054ef15b834398cc36aeaf605002a04b996eba2c25a1c0d5577
 url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$version"
 root=/opt/jetlink
 unit=jetlink-server.service
