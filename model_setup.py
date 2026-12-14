@@ -128,7 +128,7 @@ def checklist():
 
 def select(choice):
     if choice == "menu":
-        print("1. 서버만   2. N16 3개   3. 전체 39개   4. 직접 선택")
+        print(f"1. 서버만   2. N16 3개   3. 전체 {len(CATALOG)}개   4. 직접 선택")
         choice = input("설치 방식 [1-4] ").strip()
         if choice == "4":
             return checklist()
@@ -142,7 +142,7 @@ def select(choice):
         return CATALOG
     numbers = choice.split(",")
     if not all(n.strip().isdigit() and 1 <= int(n) <= len(CATALOG) for n in numbers):
-        raise ValueError("모델 번호는 1~39 사이에서 선택하세요.")
+        raise ValueError(f"모델 번호는 1~{len(CATALOG)} 사이에서 선택하세요.")
     return [CATALOG[i-1] for i in dict.fromkeys(map(int, numbers))]
 
 

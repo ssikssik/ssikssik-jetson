@@ -12,14 +12,21 @@ import model_setup as models
 
 class ModelTests(unittest.TestCase):
     def test_menu(self):
-        self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 39)
+        self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 40)
         for answers, numbers in [(["1"], []), (["2"], [9, 10, 11]),
-                                 (["3"], list(range(1, 40)))]:
+                                 (["3"], list(range(1, 41)))]:
             with patch("builtins.input", side_effect=answers), patch("builtins.print"):
                 self.assertEqual(models.select("menu"), [models.CATALOG[i-1] for i in numbers])
-        for invalid in ("", "0", "40", "1,", "-1"):
+        for invalid in ("", "0", "41", "1,", "-1"):
             with self.assertRaises(ValueError):
                 models.select(invalid)
+
+    def test_etcw_source(self):
+        row, = models.select("40")
+        self.assertEqual(row["name"], "ETCW Driving")
+        self.assertEqual(row["size"], 768748828)
+        self.assertTrue(next(models.sources(row, row["sha"])).startswith(
+            "https://huggingface.co/datasets/sunnypilot/sunnypilot_models_v1/resolve/main/models/onnx/ETCW"))
 
     def test_checklist(self):
         def run(keys):
@@ -29,7 +36,7 @@ class ModelTests(unittest.TestCase):
 
         self.assertEqual(run(["down"] * 8 + [" ", "down", " ", " ", "down", " ", "\r"]), models.select("9,11"))
         self.assertEqual(run(["a", "\r"]), models.CATALOG)
-        self.assertEqual(run(["a", "a", "\r", "up", " ", "\n"]), models.select("39"))
+        self.assertEqual(run(["a", "a", "\r", "up", " ", "\n"]), models.select("40"))
         with self.assertRaises(SystemExit):
             run([" ", "q"])
         self.assertEqual(models.windows_key(iter("\xe0P").__next__), "down")
