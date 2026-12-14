@@ -1,5 +1,7 @@
 # Jetson Orin NX·Orin Nano 8GB에 JetPack과 Jetlink 설치하기
 
+**기존 ssikssik 서버만 업데이트할 때는** [기존 사용자 업데이트 가이드](upgrade.md)를 따르세요. JetPack 재설치와 SSD 초기화는 필요 없습니다.
+
 재설치 기준은 **Yahboom Orin SUPER 캐리어보드, Orin NX 8GB, KIOXIA 256GB NVMe, JetPack 7.2.1 / Jetson Linux R39.2.1**입니다. 이 문서는 당시 구성의 재설치 절차입니다.
 
 ## 1. 보드별 JetPack 준비
