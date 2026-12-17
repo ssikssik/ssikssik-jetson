@@ -31,6 +31,7 @@ class ModelTests(unittest.TestCase):
 
     def test_menu(self):
         self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 41)
+        self.assertEqual(models.select("5")[0]["name"], "Springbok")
         for answers, numbers in [(["1"], []), (["2"], [9, 10, 11, 41]),
                                  (["3"], list(range(1, 42)))]:
             with patch("builtins.input", side_effect=answers), patch("builtins.print"):

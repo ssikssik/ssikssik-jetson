@@ -8,7 +8,7 @@
 | 2 | Fairy Tale 2 (PR) | 0.75 |
 | 3 | Fairy Tale | 0.77 |
 | 4 | Impala | 0.77 |
-| 5 | Springbock | 0.77 |
+| 5 | Springbok | 0.77 |
 | 6 | Warthog | 0.77 |
 | 7 | Behavior Conditioning | 0.77 |
 | 8 | Light Speed 2 | 0.77 |
