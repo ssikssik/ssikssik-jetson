@@ -19,6 +19,8 @@ unit_dir=/etc/systemd/system
 env_file=/etc/jetlink/server.env
 rule=/etc/udev/rules.d/99-jetlink-usb-wakeup.rules
 dropin="$unit_dir/$unit.d/10-ssikssik-cache.conf"
+awake_script=/usr/local/sbin/jetlink-usbc-awake.py
+awake_unit=jetlink-usbc-awake.service
 cache=/mnt/data/jetlink
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
@@ -78,6 +80,154 @@ select_release() {
   rm -f -- "$stage/current"
   ln -s -- "$1" "$stage/current"
   mv -Tf -- "$stage/current" "$root/current"
+}
+
+install_usbc_awake_guard() {
+  local tmp_script="$work/jetlink-usbc-awake.py"
+  local tmp_unit="$work/$awake_unit"
+  cat > "$tmp_script" <<'PY'
+#!/usr/bin/env python3
+"""Hold Jetlink's awake lock only while a USB-C OTG SINK is attached.
+
+On Jetson Orin NX/Nano (JetPack 7.2.1 / R39.2.1, fusb301), SC7 deep sleep
+breaks USB-C OTG SuperSpeed (usb 2-2) re-enumeration, while the onboard
+USB-A SuperSpeed hub (2-1) wakes cleanly from SC7 at 5000 Mb/s.
+
+- C-to-C cable attached (fusb301 ftype == SINK): hold LOCK_SH on
+  /run/jetlink-awake.lock so jetlink-server stays awake and preserves 5000 Mb/s.
+- USB-A cable used (fusb301 ftype != SINK): release the lock so jetlink-server
+  enters SC7 deep sleep normally after JETLINK_SLEEP_AFTER seconds.
+"""
+import fcntl
+import os
+from pathlib import Path
+import signal
+import sys
+import time
+
+FUSB_FTYPE = Path("/sys/bus/i2c/devices/1-0025/fusb301/ftype")
+LOCK_PATH = Path("/run/jetlink-awake.lock")
+POLL_SEC = 2.0
+
+
+def log(msg: str) -> None:
+    print(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {msg}", flush=True)
+
+
+def usbc_sink_attached(ftype_path: Path = FUSB_FTYPE) -> bool:
+    try:
+        return "SINK" in ftype_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+
+
+class AwakeLockGuard:
+    def __init__(self, lock_path: Path = LOCK_PATH) -> None:
+        self.lock_path = lock_path
+        self.fd: int | None = None
+        self.inode: int | None = None
+
+    def _same_inode(self) -> bool:
+        if self.fd is None or self.inode is None:
+            return False
+        try:
+            return os.stat(self.lock_path).st_ino == self.inode
+        except OSError:
+            return False
+
+    def acquire(self) -> bool:
+        if self.fd is not None and self._same_inode():
+            return False
+        self.release()
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR | os.O_CLOEXEC, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            self.inode = os.fstat(fd).st_ino
+            self.fd = fd
+            return True
+        except OSError:
+            os.close(fd)
+            raise
+
+    def release(self) -> bool:
+        if self.fd is None:
+            return False
+        fd = self.fd
+        self.fd = None
+        self.inode = None
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+        return True
+
+
+def main() -> int:
+    if not FUSB_FTYPE.exists():
+        log("fusb301 sysfs not present; SC7 sleep remains unmanaged")
+        return 0
+
+    stop = False
+
+    def handle_stop(signum, frame):
+        nonlocal stop
+        stop = True
+
+    signal.signal(signal.SIGTERM, handle_stop)
+    signal.signal(signal.SIGINT, handle_stop)
+
+    guard = AwakeLockGuard(LOCK_PATH)
+    log(f"started (watching {FUSB_FTYPE}, lock {LOCK_PATH})")
+    try:
+        while not stop:
+            if usbc_sink_attached(FUSB_FTYPE):
+                try:
+                    if guard.acquire():
+                        log("USB-C OTG SINK attached -> held /run/jetlink-awake.lock (SC7 paused on C-to-C)")
+                except OSError as exc:
+                    log(f"WARNING: failed to acquire {LOCK_PATH}: {exc}")
+            else:
+                if guard.release():
+                    log("USB-C OTG detached -> released /run/jetlink-awake.lock (SC7 enabled for USB-A)")
+            time.sleep(POLL_SEC)
+    finally:
+        if guard.release():
+            log("stopped -> released /run/jetlink-awake.lock")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+PY
+
+  cat > "$tmp_unit" <<'UNIT'
+[Unit]
+Description=Hold Jetlink awake lock while USB-C OTG SINK is attached (allow SC7 on USB-A)
+After=local-fs.target
+Before=jetlink-server.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u /usr/local/sbin/jetlink-usbc-awake.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+  if systemctl list-unit-files jetlink-usb-resume-fix.service >/dev/null 2>&1; then
+    systemctl disable --now jetlink-usb-resume-fix.service >/dev/null 2>&1 || true
+  fi
+  rm -f -- "$unit_dir/jetlink-usb-resume-fix.service" /usr/local/sbin/jetlink-usb-resume-fix.sh
+
+  install -d -m 0755 /usr/local/sbin
+  install -m 0755 "$tmp_script" "$awake_script"
+  install -m 0644 "$tmp_unit" "$unit_dir/$awake_unit"
+  systemctl daemon-reload
+  systemctl enable "$awake_unit" >/dev/null 2>&1 || true
+  systemctl restart "$awake_unit"
 }
 
 cleanup() {
@@ -190,6 +340,7 @@ for ((attempt=0; attempt<15; attempt++)); do
   if [[ $pid =~ ^[1-9][0-9]*$ && $(readlink -f "/proc/$pid/exe") == "$root/$version/bin/jetlink-server" ]]; then
     sleep 3
     if systemctl is-active --quiet "$unit" && [[ $(systemctl show "$unit" -p MainPID --value) == "$pid" ]]; then
+      install_usbc_awake_guard
       printf 'ssikssik Jetlink 서버 설치 완료 (%s)\n' "$version"
       exit 0
     fi

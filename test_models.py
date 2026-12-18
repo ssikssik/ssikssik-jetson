@@ -149,6 +149,61 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(pick.read_bytes(), b"initial")
                 run.assert_called_with(["systemctl", "start", models.SERVICE], check=True)
 
+    def test_installer_ships_dual_port_usbc_awake_guard(self):
+        import fcntl
+        import os
+
+        installer = Path(__file__).parent / "install-n16.sh"
+        text = installer.read_text(encoding="utf-8")
+        subprocess.run(["bash", "-n", str(installer)], check=True)
+        match = re.search(r"cat > \"\$tmp_script\" <<'PY'\n(.*?)\nPY\n", text, re.S)
+        self.assertIsNotNone(match)
+        script = match.group(1)
+        self.assertIn("/run/jetlink-awake.lock", script)
+        self.assertIn("/sys/bus/i2c/devices/1-0025/fusb301/ftype", script)
+        self.assertIn("jetlink-usbc-awake.service", text)
+        self.assertNotIn("tegra-xusb/unbind", text)
+
+        ns = {}
+        exec(compile(script, "jetlink-usbc-awake.py", "exec"), ns)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ftype = root / "ftype"
+            lock_path = root / "jetlink-awake.lock"
+            guard = ns["AwakeLockGuard"](lock_path)
+
+            ftype.write_text("SINK(16)\n", encoding="utf-8")
+            self.assertTrue(ns["usbc_sink_attached"](ftype))
+            self.assertTrue(guard.acquire())
+            # Exclusive non-blocking flock (same check as jetlink-server Sleeper.idle()) must block.
+            probe_fd = os.open(lock_path, os.O_RDWR)
+            try:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(probe_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(probe_fd)
+
+            # Inode replacement must re-acquire cleanly.
+            lock_path.unlink()
+            self.assertTrue(guard.acquire())
+            probe_fd = os.open(lock_path, os.O_RDWR)
+            try:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(probe_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(probe_fd)
+
+            # Switching to USB-A (fusb301 detached) releases the lock so SC7 sleep resumes.
+            ftype.write_text("NONE(0)\n", encoding="utf-8")
+            self.assertFalse(ns["usbc_sink_attached"](ftype))
+            self.assertTrue(guard.release())
+            probe_fd = os.open(lock_path, os.O_RDWR)
+            try:
+                fcntl.flock(probe_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(probe_fd, fcntl.LOCK_UN)
+            finally:
+                os.close(probe_fd)
+
 
 if __name__ == "__main__":
     unittest.main()
