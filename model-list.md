@@ -45,3 +45,5 @@
 | 39 | Export 350a47ea | 0.07 |
 | 40 | ETCW Driving | 0.77 |
 | 41 | N16 KR T6w5 (v9) | 0.82 |
+| 42 | LS2 Nav v2 A0 | 0.79 |
+| 43 | LS2 Nav L10B | 0.79 |

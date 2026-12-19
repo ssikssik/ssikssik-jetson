@@ -30,13 +30,13 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(Path(exc.exception.filename).name, f"jetlink-server-{version}-linux-aarch64.tar.gz.sha256")
 
     def test_menu(self):
-        self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 41)
+        self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 43)
         self.assertEqual(models.select("5")[0]["name"], "Springbok")
         for answers, numbers in [(["1"], []), (["2"], [9, 10, 11, 41]),
-                                 (["3"], list(range(1, 42)))]:
+                                 (["3"], list(range(1, 44)))]:
             with patch("builtins.input", side_effect=answers), patch("builtins.print"):
                 self.assertEqual(models.select("menu"), [models.CATALOG[i-1] for i in numbers])
-        for invalid in ("", "0", "42", "1,", "-1"):
+        for invalid in ("", "0", "44", "1,", "-1"):
             with self.assertRaises(ValueError):
                 models.select(invalid)
 
@@ -47,6 +47,18 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(row["sha"], "2cfe2d7873b56a2b7b53b594a9d14fe51afffccdedf6a63dc566c6a25c7f219a")
         self.assertEqual(next(models.sources(row, row["sha"])), row["url"])
         self.assertIn("ssid=a23dac96ecbe45f5b3a3d7dbb420dd3f", row["url"])
+
+    def test_ls2_sources(self):
+        for number, name, sha, ssid in (
+                ("42", "LS2 Nav v2 A0", "27760d1f4b506c4003d8e9a3b802b5c7eb755762c723b09056dbf0f9ad4cc9f7",
+                 "4548806a63b5447f9674e6365772b5b2"),
+                ("43", "LS2 Nav L10B", "5f6ce9e2e401edb76171957b3f5d424a3590dc481b49653a327532c8f418f117",
+                 "bee3c7ad1c6a4db595ee257c8c4dadcb")):
+            row, = models.select(number)
+            self.assertEqual((row["name"], row["size"], row["sha"]), (name, 793583033, sha))
+            self.assertEqual(next(models.sources(row, row["sha"])), row["url"])
+            self.assertIn(f"ssid={ssid}&fid={ssid}", row["url"])
+            self.assertNotIn(row, models.select("n16"))
 
     def test_etcw_source(self):
         row, = models.select("40")
@@ -63,7 +75,7 @@ class ModelTests(unittest.TestCase):
 
         self.assertEqual(run(["down"] * 8 + [" ", "down", " ", " ", "down", " ", "\r"]), models.select("9,11"))
         self.assertEqual(run(["a", "\r"]), models.CATALOG)
-        self.assertEqual(run(["a", "a", "\r", "up", " ", "\n"]), models.select("41"))
+        self.assertEqual(run(["a", "a", "\r", "up", " ", "\n"]), models.select("43"))
         with self.assertRaises(SystemExit):
             run([" ", "q"])
         self.assertEqual(models.windows_key(iter("\xe0P").__next__), "down")
