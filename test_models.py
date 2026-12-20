@@ -161,6 +161,33 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(pick.read_bytes(), b"initial")
                 run.assert_called_with(["systemctl", "start", models.SERVICE], check=True)
 
+    def test_reverse_role_and_late_sysfs(self):
+        installer = Path(__file__).with_name("install-n16.sh").read_text()
+        script = installer.split("cat > \"$tmp_script\" <<'PY'\n")[1].split("\nPY\n")[0]
+        ns = {}
+        exec(compile(script, "jetlink-usbc-awake.py", "exec"), ns)
+        with tempfile.TemporaryDirectory() as tmp:
+            ftype = Path(tmp) / "ftype"
+            monitor = ns["CableMonitor"]()
+            self.assertFalse(monitor.attached(ftype, 0))
+            ftype.write_text("SOURCE(8)\n")
+            self.assertTrue(monitor.attached(ftype, 2))
+            self.assertTrue(monitor.attached(ftype, 320))
+            ftype.unlink()
+            self.assertTrue(monitor.attached(ftype, 324))
+            ftype.write_text("SINK(16)\n")
+            self.assertTrue(monitor.attached(ftype, 328))
+            ftype.write_text("NOTYPE(0)\n")
+            self.assertTrue(monitor.attached(ftype, 330))
+            self.assertFalse(monitor.attached(ftype, 338))
+            for value in ("AUDIOACC(1)", "DEBUGACC(2)", "NOTSINK(16)", "", "SOURCE(0)"):
+                ftype.write_text(value)
+                self.assertFalse(monitor.attached(ftype, 340))
+            ftype.write_text("SINK(16)")
+            self.assertTrue(monitor.attached(ftype, 342))
+            ftype.unlink()
+            self.assertFalse(monitor.attached(ftype, 352))
+
     def test_installer_ships_dual_port_usbc_awake_guard(self):
         import fcntl
         import os
@@ -185,7 +212,8 @@ class ModelTests(unittest.TestCase):
             guard = ns["AwakeLockGuard"](lock_path)
 
             ftype.write_text("SINK(16)\n", encoding="utf-8")
-            self.assertTrue(ns["usbc_sink_attached"](ftype))
+            monitor = ns["CableMonitor"]()
+            self.assertTrue(monitor.attached(ftype, 0))
             self.assertTrue(guard.acquire())
             # Exclusive non-blocking flock (same check as jetlink-server Sleeper.idle()) must block.
             probe_fd = os.open(lock_path, os.O_RDWR)
@@ -207,7 +235,7 @@ class ModelTests(unittest.TestCase):
 
             # Switching to USB-A (fusb301 detached) releases the lock so SC7 sleep resumes.
             ftype.write_text("NONE(0)\n", encoding="utf-8")
-            self.assertFalse(ns["usbc_sink_attached"](ftype))
+            self.assertFalse(monitor.attached(ftype, 20))
             self.assertTrue(guard.release())
             probe_fd = os.open(lock_path, os.O_RDWR)
             try:

@@ -114,16 +114,15 @@ install_usbc_awake_guard() {
   local tmp_unit="$work/$awake_unit"
   cat > "$tmp_script" <<'PY'
 #!/usr/bin/env python3
-"""Hold Jetlink's awake lock only while a USB-C OTG SINK is attached.
+"""Hold Jetlink's awake lock while the USB-C port has a data partner.
 
 On Jetson Orin NX/Nano (JetPack 7.2.1 / R39.2.1, fusb301), SC7 deep sleep
 breaks USB-C OTG SuperSpeed (usb 2-2) re-enumeration, while the onboard
 USB-A SuperSpeed hub (2-1) wakes cleanly from SC7 at 5000 Mb/s.
 
-- C-to-C cable attached (fusb301 ftype == SINK): hold LOCK_SH on
-  /run/jetlink-awake.lock so jetlink-server stays awake and preserves 5000 Mb/s.
-- USB-A cable used (fusb301 ftype != SINK): release the lock so jetlink-server
-  enters SC7 deep sleep normally after JETLINK_SLEEP_AFTER seconds.
+The FUSB301 reports the partner. SINK is the normal comma role, SOURCE
+is the reversed role seen during boot. The latter still needs an awake
+Jetson to renegotiate. With no USB-C partner, leave USB-A sleep unchanged.
 """
 import fcntl
 import os
@@ -135,17 +134,31 @@ import time
 FUSB_FTYPE = Path("/sys/bus/i2c/devices/1-0025/fusb301/ftype")
 LOCK_PATH = Path("/run/jetlink-awake.lock")
 POLL_SEC = 2.0
+DETACH_GRACE_SEC = 10.0
 
 
 def log(msg: str) -> None:
     print(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {msg}", flush=True)
 
 
-def usbc_sink_attached(ftype_path: Path = FUSB_FTYPE) -> bool:
-    try:
-        return "SINK" in ftype_path.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
-        return False
+class CableMonitor:
+    def __init__(self) -> None:
+        self.last_seen: float | None = None
+        self.role: str | None = None
+
+    def attached(self, path: Path, now: float) -> bool:
+        try:
+            value = path.read_text(encoding="ascii").strip()
+        except (OSError, UnicodeError):
+            value = ""
+        # The role hold deliberately drops CC. Do not open a sleep window
+        # during that gap, or hold indefinitely on a missing controller.
+        if value in ("SINK(16)", "SOURCE(8)"):
+            self.last_seen = now
+            self.role = value
+        elif self.last_seen is None or now - self.last_seen >= DETACH_GRACE_SEC:
+            self.role = None
+        return self.role is not None
 
 
 class AwakeLockGuard:
@@ -191,10 +204,6 @@ class AwakeLockGuard:
 
 
 def main() -> int:
-    if not FUSB_FTYPE.exists():
-        log("fusb301 sysfs not present; SC7 sleep remains unmanaged")
-        return 0
-
     stop = False
 
     def handle_stop(signum, frame):
@@ -205,13 +214,18 @@ def main() -> int:
     signal.signal(signal.SIGINT, handle_stop)
 
     guard = AwakeLockGuard(LOCK_PATH)
+    monitor = CableMonitor()
     log(f"started (watching {FUSB_FTYPE}, lock {LOCK_PATH})")
     try:
         while not stop:
-            if usbc_sink_attached(FUSB_FTYPE):
+            previous = monitor.role
+            attached = monitor.attached(FUSB_FTYPE, time.monotonic())
+            if previous != monitor.role:
+                log(f"USB-C partner: {monitor.role or 'absent'}")
+            if attached:
                 try:
                     if guard.acquire():
-                        log("USB-C OTG SINK attached -> held /run/jetlink-awake.lock (SC7 paused on C-to-C)")
+                        log("USB-C OTG attached -> held /run/jetlink-awake.lock (SC7 paused on C-to-C)")
                 except OSError as exc:
                     log(f"WARNING: failed to acquire {LOCK_PATH}: {exc}")
             else:
@@ -230,7 +244,7 @@ PY
 
   cat > "$tmp_unit" <<'UNIT'
 [Unit]
-Description=Hold Jetlink awake lock while USB-C OTG SINK is attached (allow SC7 on USB-A)
+Description=Hold Jetlink awake lock while a USB-C partner is attached (allow SC7 on USB-A)
 After=local-fs.target
 Before=jetlink-server.service
 
