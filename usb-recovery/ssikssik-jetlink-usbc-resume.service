@@ -1,0 +1,16 @@
+[Unit]
+Description=Watch for JetLink USB-C fallback after Jetson suspend
+After=local-fs.target jetlink-usbc-awake.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -u /usr/local/lib/ssikssik-jetlink/resume_usbc.py --watch
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
