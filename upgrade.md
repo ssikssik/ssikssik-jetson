@@ -23,6 +23,26 @@ systemctl is-active jetlink-server
 
 파일이 없거나 다른 배포판을 사용한다면 [설치 환경과 지원 기기](README.md#1-설치-준비)를 먼저 확인하세요. 다른 배포판의 설정과 엔진 호환성은 확인되지 않았습니다.
 
+## 부팅할 때 전력 모드 적용이 실패하는 경우
+
+서버가 먼저 GPU를 초기화하면 NVIDIA 전력 모드 설정이 실패할 수 있습니다. 최신 설치기는 부팅 시 `nvpmodel.service`가 끝난 다음 Jetlink를 시작합니다. 전력 모드 번호와 클럭 설정은 바꾸지 않습니다.
+
+기존 설치에서 `journalctl -b -u nvpmodel.service`에 `Golden image context is already created`와 적용 실패가 함께 나타나면, 주차하고 시동을 끈 상태로 젯슨에서 아래 명령을 실행하세요. 최신 설치 파일을 푼 폴더에서 실행합니다. 기존 서버를 다시 설치하거나 모델을 재빌드하지 않습니다.
+
+```bash
+sudo bash install-n16.sh --parked --power-order-only
+```
+
+설정 성공 후 젯슨만 재부팅하고 아래 명령으로 확인하세요.
+
+```bash
+systemctl show nvpmodel.service -p Result
+systemctl is-active jetlink-server.service
+journalctl -b -o short-monotonic -u nvpmodel.service -u jetlink-server.service --no-pager
+```
+
+`nvpmodel` 결과가 `success`이고 전력 설정 완료 뒤에 Jetlink가 시작되는지 확인하세요. 이 설정은 `jetlink-server.service.d/30-ssikssik-nvpmodel.conf` 한 파일에 저장됩니다. 서버가 제공하는 자동 업데이트만으로는 기존 설치의 부팅 순서가 바뀌지 않습니다.
+
 ## 콤마로 자동 업데이트
 
 1. 주차하고 시동을 끕니다. 콤마에서 [ssikssik-pilot](https://github.com/ssikssik/ssikssik-pilot) 최신 `main`을 적용하고 콤마를 재부팅합니다. 이미 최신 버전으로 부팅했다면 이 단계는 건너뜁니다.

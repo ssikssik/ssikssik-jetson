@@ -25,6 +25,11 @@ cache=/mnt/data/jetlink
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
+power_only=0
+if [[ $# == 2 && $2 == --power-order-only ]]; then
+  power_only=1
+  set -- "$1"
+fi
 offline=
 if [[ $# == 3 && $2 == --offline ]]; then
   offline=$(cd -- "$3" && pwd -P)
@@ -56,7 +61,7 @@ if [[ ! $board =~ p3767-000[0135]([^0-9]|$) ]]; then
   [[ $memory_kib =~ ^[0-9]+$ && $memory_kib -gt 4194304 ]] ||
     die '지원되는 Orin NX 또는 Orin Nano 8GB인지 확인할 수 없습니다.'
 fi
-if [[ -z $offline ]]; then
+if [[ -z $offline && $power_only == 0 ]]; then
   command -v curl >/dev/null || die 'curl 명령이 필요합니다.'
 fi
 for cmd in sha256sum tar flock systemctl udevadm; do
@@ -75,6 +80,28 @@ created_env=0
 created_unit=0
 created_rule=0
 created_dropin=0
+power_order="$unit_dir/$unit.d/30-ssikssik-nvpmodel.conf"
+created_power_order=0
+
+install_power_order() {
+  # Both units start at boot. Only order them: a Jetlink restart must not
+  # re-run the NVIDIA oneshot against an already initialized GPU.
+  local expected="$work/nvpmodel.conf"
+  printf '[Unit]\nAfter=nvpmodel.service\n' > "$expected"
+  if [[ -e $power_order || -L $power_order ]]; then
+    [[ -f $power_order && ! -L $power_order ]] && cmp -s "$expected" "$power_order" ||
+      die '기존 전력 모드 순서 설정이 다릅니다. 원본을 보존했습니다.'
+  else
+    install -d -m 0755 "$unit_dir/$unit.d"
+    created_power_order=1
+    install -m 0644 "$expected" "$power_order"
+  fi
+  systemctl daemon-reload
+  local after
+  after=$(systemctl show "$unit" -p After --value)
+  [[ " $after " == *" nvpmodel.service "* ]] ||
+    die 'Jetlink 시작 순서를 확인하지 못했습니다.'
+}
 
 select_release() {
   rm -f -- "$stage/current"
@@ -235,6 +262,10 @@ cleanup() {
   trap - EXIT
   set +e
   if (( status != 0 )); then
+    if (( created_power_order )); then
+      rm -f -- "$power_order"
+      systemctl daemon-reload
+    fi
     if (( switched )); then
       if [[ -n $previous ]]; then
         select_release "$previous" || printf '이전 서버 링크 복원 실패\n' >&2
@@ -262,6 +293,16 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
 cd "$work"
+if (( power_only )); then
+  [[ $(systemctl show "$unit" -p LoadState --value) == loaded ]] ||
+    die '기존 Jetlink 서비스가 없습니다.'
+  systemctl is-enabled --quiet nvpmodel.service ||
+    die '부팅 시 nvpmodel 서비스가 활성화돼 있어야 합니다.'
+  install_power_order
+  printf '%s\n' '다음 부팅부터 전력 모드 설정 후 Jetlink가 시작됩니다.'
+  exit 0
+fi
+
 for file in "$archive" "$archive.sha256"; do
   if [[ -n $offline ]]; then
     cp -- "$offline/$file" "$file"
@@ -324,8 +365,8 @@ if [[ -z $previous ]]; then
 ExecStartPre=/bin/sh -c 'n=0; until [ -e /dev/nvhost-ctrl-gpu ] || [ -e /dev/nvgpu/igpu0/ctrl ] || [ -e /dev/nvidia0 ] || [ $$n -ge 300 ]; do sleep 0.1; n=$$((n + 1)); done'
 UNIT
   } > "$dropin"
-  systemctl daemon-reload
 fi
+install_power_order
 
 switched=1
 select_release "$version"
