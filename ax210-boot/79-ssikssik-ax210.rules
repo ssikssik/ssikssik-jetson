@@ -1,0 +1,2 @@
+# Add a bounded wait before 80-drivers.rules. Leave the original module loader in place.
+ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0001:01:00.0", ATTR{vendor}=="0x8086", ATTR{device}=="0x2725", DRIVER=="", RUN+="/bin/sh /usr/local/lib/ssikssik-ax210/early.sh"

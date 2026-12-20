@@ -1,0 +1,16 @@
+[Unit]
+Description=Verify the one-boot Jetson AX210 timing trial
+ConditionPathExists=!/var/lib/ssikssik-ax210/accepted
+After=systemd-udev-trigger.service
+
+[Service]
+Type=simple
+ExecStart=/bin/sh /usr/local/lib/ssikssik-ax210/confirm.sh
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ssikssik-ax210
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
