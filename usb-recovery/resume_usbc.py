@@ -67,12 +67,14 @@ def host(root):
           and read(root/CHIP/'ftype') == 'SINK(16)')
 
 
-def recover(root=Path('/'), sleep=time.sleep):
+def recover(root=Path('/'), sleep=time.sleep, *, boot=False):
   if not supported(root):
     return 'unsupported'
   paths = ports(root)
   if set(paths) != {1, 2}:
     return SKIP
+  if boot and read(root/CHIP/'ftype') == 'SOURCE(8)':
+    print('USB-C boot: waiting for host role, leaving the attached source alone', flush=True)
   attempts = 0
   seen = set()
   absent = 0
@@ -94,7 +96,9 @@ def recover(root=Path('/'), sleep=time.sleep):
       absent += 1
     # No reset of an enumerated device. Require distinct rejected probes
     # followed by an empty bus, or a continuously empty host after resume.
-    if state != EMPTY or attempts >= 2 or (len(seen) < 2 and absent < 375):
+    # A parked comma normally releases its gadget. Never cycle CC for
+    # silence alone on boot, or while a PC is hosting the Jetson.
+    if state != EMPTY or attempts >= 2 or (len(seen) < 2 and (boot or absent < 375)):
       continue
     if not supported(root) or ports(root) != paths or not host(root):
       return SKIP
@@ -116,6 +120,11 @@ def slept_seconds():
 def watch():
   # JetLink may suspend directly without starting systemd-suspend.service.
   previous = slept_seconds()
+  # Start after the carrier's FUSB301 and both root hubs have probed.
+  # A service restart later in a drive must not open a boot window.
+  if time.monotonic() < 90:
+    time.sleep(4)
+    print('USB-C boot:', recover(boot=True), flush=True)
   while True:
     time.sleep(2)
     current = slept_seconds()

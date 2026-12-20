@@ -87,8 +87,42 @@ class Recovery(unittest.TestCase):
       self.assertEqual(usb.recover(self.root, self.tick), usb.READY)
     self.assertEqual(self.count, 0)
 
+  def test_boot_leaves_empty_or_reversed_port_alone(self):
+    for partner in ('SINK(16)', 'SOURCE(8)'):
+      self.put(usb.CHIP/'ftype', partner)
+      usb.recover(self.root, self.tick, boot=True)
+      self.assertEqual(self.count, 0)
+
+  def test_boot_waits_for_role_change_and_stops_at_usb3(self):
+    self.put(usb.CHIP/'ftype', 'SOURCE(8)')
+    ticks = []
+    def tick(seconds):
+      self.tick(seconds)
+      ticks.append(seconds)
+      if len(ticks) == 15:
+        self.put(usb.CHIP/'ftype', 'SINK(16)')
+      if len(ticks) == 25:
+        self.device('4-2','5000')
+    self.assertEqual(usb.recover(self.root, tick, boot=True), usb.READY)
+    self.assertEqual(len(ticks), 25)
+    self.assertEqual(self.count, 0)
+
+  def test_boot_recovers_only_two_distinct_rejected_probes(self):
+    outcomes = [(usb.SLOW,'3'), (usb.EMPTY,''), (usb.SLOW,'3'), (usb.EMPTY,''),
+                (usb.SLOW,'4'), (usb.EMPTY,''), (usb.EMPTY,''), (usb.READY,'')]
+    with patch.object(usb, 'sample', side_effect=outcomes):
+      self.assertEqual(usb.recover(self.root, self.tick, boot=True), usb.READY)
+    self.assertEqual(self.count, 1)
+
+  def test_boot_probe_runs_once(self):
+    with patch.object(usb, 'slept_seconds', side_effect=[0,0,0]), patch.object(usb.time, 'sleep'), \
+         patch.object(usb.time, 'monotonic', return_value=12), patch.object(usb, 'recover', return_value=usb.READY) as recover:
+      with self.assertRaises(StopIteration):
+        usb.watch()
+      recover.assert_called_once_with(boot=True)
+
   def test_resume_once(self):
-    with patch.object(usb, 'slept_seconds', side_effect=[0,0,11293,11293]), patch.object(usb.time, 'sleep'), \
+    with patch.object(usb, 'slept_seconds', side_effect=[0,0,11293,11293]), patch.object(usb.time, 'sleep'), patch.object(usb.time, 'monotonic', return_value=500), \
          patch.object(usb, 'recover', return_value=usb.READY) as recover:
       with self.assertRaises(StopIteration):
         usb.watch()
