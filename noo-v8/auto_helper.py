@@ -54,10 +54,10 @@ def checkpoint():
     raise Deferred('주차 확인이 중단되었습니다.')
 
 
-def run(*args, timeout):
+def run(*args, timeout, env=None):
   """Only the short-lived work gets a process group. No signal reaches the serving host."""
   checkpoint()
-  proc = subprocess.Popen(args, start_new_session=True, stdin=subprocess.DEVNULL)
+  proc = subprocess.Popen(args, start_new_session=True, stdin=subprocess.DEVNULL, env=env)
   deadline = time.monotonic() + timeout
   try:
     while proc.poll() is None:
@@ -183,7 +183,10 @@ def ensure_engine(work):
   idle()
   cache = work / 'cache'
   cache.mkdir()
-  run(BIN, 'build', model, '--frame-skip', '4', '--backend', 'trt', '--cache', cache, timeout=1500)
+  # Bound allocator retention while compiling on an 8 GiB Orin NX. Keep
+  # these settings private to the builder, including during a live upgrade.
+  env = dict(os.environ, MALLOC_ARENA_MAX='2', MALLOC_TRIM_THRESHOLD_='131072', CUDA_MODULE_LOADING='LAZY')
+  run(BIN, 'build', model, '--frame-skip', '4', '--backend', 'trt', '--cache', cache, timeout=1500, env=env)
   if digest(cache / MODEL) != SHA or not all(present(cache / name) for name in FILES[1:]):
     raise ValueError('통합 엔진 생성 실패')
   # Do not import the temporary pick.json or last-loaded.json into the serving cache.

@@ -63,9 +63,12 @@ class Helper(unittest.TestCase):
     self.state[:] = [True, True, True]
     self.marker.write_text('1\n')
 
-  def execute(self, *cmd, timeout):
+  def execute(self, *cmd, timeout, env=None):
     self.assertFalse(any(self.state[1:]))
     if cmd[0] == a.BIN:
+      self.assertEqual(env['MALLOC_ARENA_MAX'], '2')
+      self.assertEqual(env['MALLOC_TRIM_THRESHOLD_'], '131072')
+      self.assertEqual(env['CUDA_MODULE_LOADING'], 'LAZY')
       path = cmd[cmd.index('--cache') + 1]
       (path / 'models').mkdir()
       (path / 'engines').mkdir()
@@ -74,6 +77,7 @@ class Helper(unittest.TestCase):
         (path / (a.ENGINE + suffix)).write_bytes(b'plan')
       (path / 'pick.json').write_bytes(b'changed')
     else:
+      self.assertIsNone(env)
       self.assertEqual(cmd, ('/bin/bash', self.src / 'check-inference.sh', '--parked'))
       self.assertTrue(not self.marker.exists() or self.marker.read_text() == '1\n')
       self.test()
