@@ -1,6 +1,6 @@
 # ssikssik Jetson · Jetlink 서버 및 주행 모델 설치
 
-[Springbok NOO v8과 JetLink V3 동시 추론 시험](noo-v8/README.md)은 Orin NX용 선택 기능입니다. 기존 서버의 자동 업데이트 대상에는 포함되지 않습니다.
+[Springbok NOO v8과 JetLink V3 동시 추론 시험](noo-v8/README.md)은 Orin NX용 선택 기능입니다. 자동 업데이트로는 **서버 0.7만** 설치합니다. NOO v8은 기본으로 꺼져 있으며, 사용하려면 보조 서비스를 별도로 설치해야 합니다.
 
 **Jetson Orin NX 8GB·16GB와 Orin Nano 8GB**에서 Jetlink 서버를 설치하거나 업데이트할 수 있습니다.
 
@@ -41,7 +41,7 @@ Windows와 Mac에서 같은 메뉴를 사용합니다. **USB는 PC에서 준비�
 
 #### 콤마 업데이트로 젯슨 서버도 갱신하기
 
-`n16.4`, `n16.5`, `0.5`는 최신 ssikssik-pilot에서 시동을 끈 뒤 자동으로 전환됩니다. `n16.3` 이하는 설치 메뉴 **1번**으로 서버만 갱신하세요. [버전 확인과 업데이트 문제 해결](upgrade.md)
+`n16.4`, `n16.5`, `0.5`, `0.6`은 0.7 전송을 지원하는 최신 ssikssik-pilot에서 시동을 끈 뒤 자동 업데이트됩니다. `n16.3` 이하는 설치 메뉴 **1번**으로 서버만 갱신하세요. [버전 확인과 업데이트 문제 해결](upgrade.md)
 
 #### SSD 여유 공간과 TensorRT 엔진 관리
 
@@ -133,7 +133,7 @@ installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssi
 
 젯슨이 주행 모델을 실행하는 동안 최신 ssikssik-pilot 웹 설정의 **도구 → 주행 모델 선택 → 모델 적용 안내 아래**에서 온도, GPU 사용률, 전력, 팬 속도를 확인할 수 있습니다. 서버 `0.6`부터는 USB로 연결된 콤마가 요청하면 Wi-Fi와 유선 LAN의 IPv4 주소도 표시합니다. 네트워크에 연결하지 않아도 USB로 주행 모델을 실행할 수 있습니다.
 
-[설치 스크립트](install-n16.sh)가 [Jetlink 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-0.6)의 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
+[설치 스크립트](install-n16.sh)가 [Jetlink 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-0.7)의 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
 
 ## 3. 설치 확인
 
@@ -144,7 +144,7 @@ USB 및 SSH 설치기는 아래 확인까지 자동으로 실행합니다. 직�
 systemctl is-active jetlink-server
 ```
 
-각각 `0.10.4-ssikssik-0.6`와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
+각각 `0.10.4-ssikssik-0.7`와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
 
 ## 콤마에서 신규 모델 받기
 

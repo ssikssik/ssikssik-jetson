@@ -7,8 +7,8 @@ import tempfile
 import unittest
 
 
-STABLE = "0.10.4-ssikssik-0.6"
-NOO = "0.10.4-ssikssik-0.7"
+PREVIOUS = "0.10.4-ssikssik-0.6"
+STABLE = "0.10.4-ssikssik-0.7"
 SOURCE = Path(__file__).with_name("install-n16.sh").read_text()
 
 
@@ -23,7 +23,7 @@ class NooInstall(unittest.TestCase):
         self.current = self.root / "current"
         self.current.mkdir()
         self.installed = self.current / "VERSION"
-        for version, key in ((STABLE, "sha256"), (NOO, "noo_sha256")):
+        for version, key in ((STABLE, "sha256"), (PREVIOUS, "previous_sha256")):
             package = self.bundles / f"jetlink-server-{version}-linux-aarch64.tar.gz"
             package.write_bytes(version.encode())
             digest = hashlib.sha256(package.read_bytes()).hexdigest()
@@ -52,17 +52,43 @@ curl() { echo 'network attempted'; exit 22; }
             result = subprocess.run(["bash", "-eu", "-c", script, "check", load], capture_output=True)
             self.assertEqual(result.returncode == 0, allowed, value)
 
+    def test_ssh_installers_pin_matching_release_files(self):
+        root = Path(__file__).parent
+        commits = []
+        for installer in ("install-ssh.sh", "install-n16.ps1"):
+            script = (root / installer).read_text()
+            commit, = re.findall(r"^base=https://raw\.githubusercontent\.com/ssikssik/ssikssik-jetson/([a-f0-9]{40})$", script, re.M)
+            commits.append(commit)
+            for filename in ("install-n16.sh", "model_setup.py", "models.json"):
+                digest = hashlib.sha256((root / filename).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+                self.assertIn(f"echo {digest} $folder/{filename} | sha256sum -c -", script)
+            self.assertNotIn("install-helper.sh", script)
+        self.assertEqual(commits[0], commits[1])
+
+    def test_online_release_url_and_digest(self):
+        start = self.source.index('[[ $EUID')
+        script = self.source[:start] + 'printf "%s %s\\n" "$url/$archive" "$expected_hash"'
+        result = subprocess.run(["bash", "-c", script, "check", "--parked"], capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), [
+            f"https://github.com/ssikssik/ssikssik-jetson/releases/download/v{STABLE}/jetlink-server-{STABLE}-linux-aarch64.tar.gz",
+            hashlib.sha256(STABLE.encode()).hexdigest(),
+        ])
+
     def test_default_release_readers(self):
         self.assertEqual(re.findall(r"^readonly version=(\S+)$", SOURCE, re.M), [STABLE])
         self.assertEqual(len(re.findall(r"^readonly sha256=([0-9a-f]{64})$", SOURCE, re.M)), 1)
         self.assertEqual(re.findall(r"^version=(\S+)$", SOURCE, re.M), ["0.10.4-ssikssik-n16.5"])
-        for flag, expected in (([], STABLE), (["--noo-v8"], NOO)):
+        self.assertNotIn("install-helper.sh", SOURCE)
+        self.assertNotIn("ssikssik-noo-v8.service", SOURCE)
+        self.installed.write_text(PREVIOUS + "\n")
+        for flag in ([], ["--noo-v8"]):
             result = self.run_steps("--parked", *flag, "--offline", self.bundles)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout.splitlines()[-1], expected)
+            self.assertEqual(result.stdout.splitlines()[-1], STABLE)
 
-    def test_noo_requires_parked_and_offline(self):
-        for args in (("--parked", "--noo-v8"), ("--noo-v8", "--offline", self.bundles),
+    def test_legacy_option_and_rollback_require_parked_and_offline(self):
+        for args in (("--parked", "--rollback-noo-v8"), ("--rollback-noo-v8", "--offline", self.bundles),
+                     ("--parked", "--noo-v8"), ("--noo-v8", "--offline", self.bundles),
                      ("--parked", "--noo-v8", "--offline", ""), ("--parked", "--noo-v8", self.bundles),
                      ("--parked", "--rollback-noo-v8", "--offline", self.bundles)):
             result = self.run_steps(*args)
@@ -70,24 +96,26 @@ curl() { echo 'network attempted'; exit 22; }
             self.assertNotIn("network attempted", result.stdout)
 
     def test_reject_corrupt_or_relabelled_archive(self):
-        package = self.bundles / f"jetlink-server-{NOO}-linux-aarch64.tar.gz"
-        package.write_bytes(b"corrupt")
-        for forged_checksum in (False, True):
-            if forged_checksum:
-                digest = hashlib.sha256(package.read_bytes()).hexdigest()
-                Path(str(package) + ".sha256").write_text(f"{digest}  {package.name}\n")
-            result = self.run_steps("--parked", "--noo-v8", "--offline", self.bundles)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertNotIn("network attempted", result.stdout)
+        self.installed.write_text(STABLE + "\n")
+        for version, flags in ((STABLE, []), (PREVIOUS, ["--rollback-noo-v8"])):
+            package = self.bundles / f"jetlink-server-{version}-linux-aarch64.tar.gz"
+            package.write_bytes(b"corrupt")
+            for forged_checksum in (False, True):
+                if forged_checksum:
+                    digest = hashlib.sha256(package.read_bytes()).hexdigest()
+                    Path(str(package) + ".sha256").write_text(f"{digest}  {package.name}\n")
+                result = self.run_steps("--parked", *flags, "--offline", self.bundles)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("network attempted", result.stdout)
 
     def test_no_implicit_downgrade(self):
-        self.installed.write_text(NOO + "\n")
-        for args in ([], ["--offline", self.bundles]):
+        self.installed.write_text("0.10.4-ssikssik-0.10\n")
+        for args in ([], ["--offline", self.bundles], ["--rollback-noo-v8", "--offline", self.bundles]):
             result = self.run_steps("--parked", *args)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("--rollback-noo-v8", result.stderr)
             self.assertNotIn("network attempted", result.stdout)
-        for flag, expected in (("--noo-v8", NOO), ("--rollback-noo-v8", STABLE)):
-            result = self.run_steps("--parked", flag, "--offline", self.bundles)
+        self.installed.write_text(STABLE + "\n")
+        for flags, expected in (([], STABLE), (["--rollback-noo-v8"], PREVIOUS)):
+            result = self.run_steps("--parked", *flags, "--offline", self.bundles)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.splitlines()[-1], expected)

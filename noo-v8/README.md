@@ -1,19 +1,19 @@
 # JetLink V3에서 Springbok NOO v8 시험하기
 
-Jetson Orin NX의 Jetson Linux R39.2.1과 TensorRT 10.16.2.10 조합을 대상으로 합니다. 기본 V3 서버는 0.6이고 NOO v8은 기본으로 꺼져 있습니다. 전용 0.7 서버는 수동으로만 설치합니다. 다른 모델이나 기존 V2 방식에는 이 절차가 필요하지 않습니다.
+Jetson Orin NX의 Jetson Linux R39.2.1과 TensorRT 10.16.2.10 조합을 대상으로 합니다. V3 서버 0.7은 [콤마 자동 업데이트](../upgrade.md#콤마로-자동-업데이트)로 받을 수 있습니다. NOO v8은 기본으로 꺼져 있습니다. 보조 서비스는 별도로 설치해야 합니다. 다른 모델이나 기존 V2 방식에는 이 절차가 필요하지 않습니다.
 
 카메라는 기본 TensorRT로 실행합니다. 별도 프로세스가 전용 폴더의 TensorRT 10.3.0.30과 CUDA 12.6으로 원본 turn.plan과 curb.plan을 실행합니다. 시스템 Python과 NVIDIA 패키지를 교체하지 않습니다. 두 프로세스는 GPU와 메모리를 공유합니다. TensorRT가 다른 기기에서 만든 엔진에 대해 호환성 경고를 낼 수 있습니다. 정차 중 합성 입력으로 측정한 결과만으로 실차 동작을 판단할 수 없습니다.
 
 ## 준비
 
-모든 단계에서 P단 정차와 시동 꺼짐을 유지하세요. 젯슨과 콤마가 추론 중일 때는 작업하지 마세요. 설치 중에는 JetLink가 잠시 끊깁니다. 복구용 0.6 번들도 먼저 확보하세요.
+모든 단계에서 P단 정차와 시동 꺼짐을 유지하세요. 젯슨과 콤마가 추론 중일 때는 작업하지 마세요. 설치 중에는 JetLink가 잠시 끊깁니다. 서버 버전은 `/opt/jetlink/current/bin/jetlink-server --version`으로 확인하세요.
 
 * ssikssik-jetson 저장소 루트에서 실행합니다. 먼저 기존 V3로 Springbok + Parallax 카메라 엔진을 준비하세요. 카메라 ONNX의 SHA-256은 `74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9`입니다. 프레임 간격은 4입니다. 첫 빌드 때는 메모리 사용량이 크므로 보조 서비스를 시작하기 전에 완료하세요.
-* 아래 서버 파일과 같은 이름에 `.sha256`을 붙인 파일을 각각 함께 둡니다. 빌드 산출물 보관 기간이 지나면 보관해 둔 동일한 파일이 필요합니다. 설치 스크립트가 고정 해시를 확인합니다.
+* 이미 0.7을 사용 중이라면 아래 오프라인 설치 절차를 건너뛰세요. 오프라인 설치용 서버와 체크섬은 다음 명령으로 받습니다. 설치 스크립트가 고정 해시를 확인합니다.
 
 ```sh
-gh run download 50723108260 -R ssikssik/ssikssik-pilot -n ssikssik-jetlink-n16-aarch64 -D server
-gh release download v0.10.4-ssikssik-0.6 -R ssikssik/ssikssik-jetson -p 'jetlink-server-0.10.4-ssikssik-0.6-linux-aarch64.tar.gz*' -D rollback
+gh release download v0.10.4-ssikssik-0.7 -R ssikssik/ssikssik-jetson -p 'jetlink-server-0.10.4-ssikssik-0.7-linux-aarch64.tar.gz*' -D server
+sudo bash install-n16.sh --parked --offline server
 ```
 
 ## 설치와 확인
@@ -22,7 +22,6 @@ gh release download v0.10.4-ssikssik-0.6 -R ssikssik/ssikssik-jetson -p 'jetlink
 
 ```sh
 sudo bash noo-v8/install-helper.sh --parked
-sudo bash install-n16.sh --parked --noo-v8 --offline server
 systemctl is-active jetlink-server.service ssikssik-noo-v8.service
 /opt/jetlink/current/bin/jetlink-server --version
 ```
@@ -39,9 +38,15 @@ sudo bash noo-v8/check-inference.sh --parked
 
 ## 원래대로 복구
 
-정차 상태에서 콤마의 실험 옵션을 끄고 재시작하세요. 0.7에서도 기존 V3를 사용할 수 있습니다. 보조 서비스를 중지하고 자동 시작을 해제하려면 첫 명령을 실행하세요. 0.7에서 기존 0.6 서버까지 복원하려면 이어서 두 번째 명령을 실행하세요. 모델과 보조 설치 폴더는 유지됩니다.
+정차 상태에서 콤마의 실험 옵션을 끄고 재시작하세요. 0.7에서도 기존 V3를 사용할 수 있습니다. 보조 서비스를 설치했다면 아래 명령으로 중지하고 자동 시작을 해제할 수 있습니다. 모델과 보조 설치 폴더는 유지됩니다.
 
 ```sh
 sudo bash noo-v8/install-helper.sh --parked --disable
+```
+
+서버까지 0.6으로 복원해야 하는 경우에만 다음 명령을 사용하세요. 콤마의 JetLink USB를 켜고 자동 업데이트 조건을 만족하면 다시 0.7로 업데이트될 수 있습니다.
+
+```sh
+gh release download v0.10.4-ssikssik-0.6 -R ssikssik/ssikssik-jetson -p 'jetlink-server-0.10.4-ssikssik-0.6-linux-aarch64.tar.gz*' -D rollback
 sudo bash install-n16.sh --parked --rollback-noo-v8 --offline rollback
 ```
