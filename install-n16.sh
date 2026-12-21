@@ -8,15 +8,17 @@ version=0.10.4-ssikssik-n16.5
 sha256=ea72ded63bacb266cb8d4880cdb390f7c7017b919280c0af7d4bc55cadcdc220
 N16_4_BRIDGE
 
-# Active release for manual, USB, SSH and post-bridge updates.
-readonly version=0.10.4-ssikssik-0.8
-readonly sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
+# Frozen target for the n16.5 and 0.5 to 0.8 receivers. They only parse integer revisions.
+readonly version=0.10.4-ssikssik-0.9
+readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
+# Active release for manual installs and patch-aware 0.9+ receivers.
+readonly latest_version=0.10.4-ssikssik-0.9
+readonly latest_sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
 # Only an explicit offline rollback can select the previous server.
-# The optional NOO worker is installed separately, never by a server update.
-readonly previous_version=0.10.4-ssikssik-0.7
-readonly previous_sha256=3cc124e735701f8bd660ef51ad99a04eca6a1964b463c0273e755e820c898709
+readonly previous_version=0.10.4-ssikssik-0.8
+readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
 
-url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$version"
+url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$latest_version"
 root=/opt/jetlink
 unit=jetlink-server.service
 unit_dir=/etc/systemd/system
@@ -34,8 +36,8 @@ if [[ $# == 2 && $2 == --power-order-only ]]; then
   power_only=1
   set -- "$1"
 fi
-target_version=$version
-expected_hash=$sha256
+target_version=$latest_version
+expected_hash=$latest_sha256
 rollback_noo=0
 if [[ $# == 4 && $3 == --offline ]]; then
   case "$2" in
@@ -342,9 +344,16 @@ fi
 active=
 if [[ -f $root/current/VERSION ]]; then active=$(<"$root/current/VERSION"); fi
 if (( rollback_noo )); then
-  [[ $active == "$version" ]] || die '0.8 서버가 설치된 경우에만 0.7로 복원할 수 있습니다.'
-elif [[ $active =~ ^0\.10\.4-ssikssik-0\.([1-9][0-9]{0,5})$ ]] && (( BASH_REMATCH[1] > ${version##*.} )); then
-  die '설치된 서버가 더 최신입니다. 기존 서버를 유지합니다.'
+  [[ $active == "$latest_version" ]] || die '현재 배포 버전에서만 이전 서버로 복원할 수 있습니다.'
+elif [[ $active == 0.10.4-ssikssik-0.* ]]; then
+  # Compare numeric minor and patch components. 0.10 is newer than 0.9.1.
+  for item in "$latest_version" "$active"; do
+    [[ $item =~ ^0\.10\.4-ssikssik-0\.([1-9][0-9]{0,5})(\.([1-9][0-9]{0,5}))?$ ]] ||
+      die '서버 버전 형식을 확인할 수 없습니다.'
+    revision=$((BASH_REMATCH[1] * 1000000 + ${BASH_REMATCH[3]:-0}))
+    if [[ $item == "$latest_version" ]]; then target_revision=$revision; fi
+  done
+  (( revision <= target_revision )) || die '설치된 서버가 더 최신입니다. 기존 서버를 유지합니다.'
 fi
 
 for file in "$archive" "$archive.sha256"; do
@@ -426,6 +435,9 @@ for ((attempt=0; attempt<15; attempt++)); do
     sleep 3
     if systemctl is-active --quiet "$unit" && [[ $(systemctl show "$unit" -p MainPID --value) == "$pid" ]]; then
       install_usbc_awake_guard
+      if (( rollback_noo )); then
+        /usr/bin/python3 -I -B -u "$root/$latest_version/bin/noo-v8/auto_helper.py" --parked --restore-legacy
+      fi
       printf 'ssikssik Jetlink 서버 설치 완료 (%s)\n' "$target_version"
       exit 0
     fi

@@ -7,8 +7,8 @@ import tempfile
 import unittest
 
 
-PREVIOUS = "0.10.4-ssikssik-0.7"
-STABLE = "0.10.4-ssikssik-0.8"
+PREVIOUS = "0.10.4-ssikssik-0.8"
+STABLE = "0.10.4-ssikssik-0.9"
 SOURCE = Path(__file__).with_name("install-n16.sh").read_text()
 
 
@@ -23,7 +23,7 @@ class NooInstall(unittest.TestCase):
         self.current = self.root / "current"
         self.current.mkdir()
         self.installed = self.current / "VERSION"
-        for version, key in ((STABLE, "sha256"), (PREVIOUS, "previous_sha256")):
+        for version, key in ((STABLE, "latest_sha256"), (PREVIOUS, "previous_sha256")):
             package = self.bundles / f"jetlink-server-{version}-linux-aarch64.tar.gz"
             package.write_bytes(version.encode())
             digest = hashlib.sha256(package.read_bytes()).hexdigest()
@@ -78,6 +78,8 @@ curl() { echo 'network attempted'; exit 22; }
         self.assertEqual(re.findall(r"^readonly version=(\S+)$", SOURCE, re.M), [STABLE])
         self.assertEqual(len(re.findall(r"^readonly sha256=([0-9a-f]{64})$", SOURCE, re.M)), 1)
         self.assertEqual(re.findall(r"^version=(\S+)$", SOURCE, re.M), ["0.10.4-ssikssik-n16.5"])
+        self.assertEqual(re.findall(r"^readonly latest_version=(\S+)$", SOURCE, re.M), [STABLE])
+        self.assertEqual(len(re.findall(r"^readonly latest_sha256=([0-9a-f]{64})$", SOURCE, re.M)), 1)
         self.assertNotIn("install-helper.sh", SOURCE)
         self.assertNotIn("ssikssik-noo-v8.service", SOURCE)
         self.installed.write_text(PREVIOUS + "\n")
@@ -119,3 +121,12 @@ curl() { echo 'network attempted'; exit 22; }
             result = self.run_steps("--parked", *flags, "--offline", self.bundles)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.splitlines()[-1], expected)
+
+    def test_patch_ordering(self):
+        for version in ("0.9.1", "0.9.11", "0.10", "0.10.1", "0.9.0", "0.9.x"):
+            self.installed.write_text(f"0.10.4-ssikssik-{version}\n")
+            result = self.run_steps("--parked", "--offline", self.bundles)
+            self.assertNotEqual(result.returncode, 0, version)
+        self.installed.write_text("0.10.4-ssikssik-0.8.9\n")
+        result = self.run_steps("--parked", "--offline", self.bundles)
+        self.assertEqual(result.returncode, 0, result.stderr)

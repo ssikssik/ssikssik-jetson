@@ -22,12 +22,14 @@ class ModelTests(unittest.TestCase):
         digest, = re.findall(r"^readonly sha256=([a-f0-9]{64})$", text, re.M)
         self.assertRegex(version, r"^0\.10\.4-ssikssik-0\.[1-9][0-9]*$")
         self.assertNotEqual(legacy, digest)
+        latest, = re.findall(r"^readonly latest_version=(\S+)$", text, re.M)
+        self.assertRegex(latest, r"^0\.10\.4-ssikssik-0\.[1-9][0-9]*(?:\.[1-9][0-9]*)?$")
         package = runpy.run_path(str(folder / "install-usb.py"))["package"]
         with tempfile.TemporaryDirectory() as tmp:
             package.__globals__["CACHE"] = Path(tmp)
             with self.assertRaises(FileNotFoundError) as exc:
                 package(False)
-            self.assertEqual(Path(exc.exception.filename).name, f"jetlink-server-{version}-linux-aarch64.tar.gz.sha256")
+            self.assertEqual(Path(exc.exception.filename).name, f"jetlink-server-{latest}-linux-aarch64.tar.gz.sha256")
 
     def test_menu(self):
         self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 43)
