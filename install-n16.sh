@@ -9,12 +9,12 @@ sha256=ea72ded63bacb266cb8d4880cdb390f7c7017b919280c0af7d4bc55cadcdc220
 N16_4_BRIDGE
 
 # Active release for manual, USB, SSH and post-bridge updates.
-readonly version=0.10.4-ssikssik-0.7
-readonly sha256=3cc124e735701f8bd660ef51ad99a04eca6a1964b463c0273e755e820c898709
+readonly version=0.10.4-ssikssik-0.8
+readonly sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
 # Only an explicit offline rollback can select the previous server.
 # The optional NOO worker is installed separately, never by a server update.
-readonly previous_version=0.10.4-ssikssik-0.6
-readonly previous_sha256=6df7d401e27145b9ae7270103788ccfb4158ea9cd438f0ab1ecf873772c55eb4
+readonly previous_version=0.10.4-ssikssik-0.7
+readonly previous_sha256=3cc124e735701f8bd660ef51ad99a04eca6a1964b463c0273e755e820c898709
 
 url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$version"
 root=/opt/jetlink
@@ -342,7 +342,7 @@ fi
 active=
 if [[ -f $root/current/VERSION ]]; then active=$(<"$root/current/VERSION"); fi
 if (( rollback_noo )); then
-  [[ $active == "$version" ]] || die '0.7 서버가 설치된 경우에만 0.6으로 복원할 수 있습니다.'
+  [[ $active == "$version" ]] || die '0.8 서버가 설치된 경우에만 0.7로 복원할 수 있습니다.'
 elif [[ $active =~ ^0\.10\.4-ssikssik-0\.([1-9][0-9]{0,5})$ ]] && (( BASH_REMATCH[1] > ${version##*.} )); then
   die '설치된 서버가 더 최신입니다. 기존 서버를 유지합니다.'
 fi
@@ -382,8 +382,7 @@ fi
 if [[ -e $root/$target_version || -L $root/$target_version ]]; then
   [[ ! -L $root/$target_version && -d $root/$target_version ]] &&
     cmp -s "$bundle/VERSION" "$root/$target_version/VERSION" &&
-    cmp -s "$server" "$root/$target_version/bin/jetlink-server" &&
-    cmp -s "$bundle/bin/ssikssik_wifi.py" "$root/$target_version/bin/ssikssik_wifi.py" ||
+    diff -qr --no-dereference -x __pycache__ "$bundle/bin" "$root/$target_version/bin" ||
     die '같은 버전 디렉터리의 파일이 번들과 다릅니다. 기존 파일을 보존했습니다.'
 else
   mv -T -- "$bundle" "$root/$target_version"

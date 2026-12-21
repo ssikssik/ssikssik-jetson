@@ -53,7 +53,7 @@ Windows PowerShell 5.1 또는 PowerShell 7에서 [설치 스크립트](install-n
 ```
 
 3. 첫 연결 시 젯슨의 SSH 호스트 지문을 확인하세요. 로그인과 sudo 인증 요청이 나오면 터미널에 입력합니다.
-4. 젯슨에서 설치 스크립트의 SHA-256을 검증한 다음 메뉴에서 설치 범위를 선택하세요. 서버 설치 후 선택한 모델을 자동으로 내려받고 TensorRT 엔진을 빌드합니다. 마지막에 `0.10.4-ssikssik-0.7`와 `active`가 표시되면 [모델 준비](#4-모델-준비와-연결-확인)로 이동하세요.
+4. 젯슨에서 설치 스크립트의 SHA-256을 검증한 다음 메뉴에서 설치 범위를 선택하세요. 서버 설치 후 선택한 모델을 자동으로 내려받고 TensorRT 엔진을 빌드합니다. 마지막에 `0.10.4-ssikssik-0.8`와 `active`가 표시되면 [모델 준비](#4-모델-준비와-연결-확인)로 이동하세요.
 
 ### N16 서버 한 줄 설치
 
@@ -67,9 +67,9 @@ installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssi
 
 ### 런타임 준비와 수동 설치
 
-1. 기반 설치에는 [ZoomPilot Jetlink](https://github.com/zoompilot/zoompilot) 계열의 Linux aarch64 서버를 사용했습니다. 기존 장치와 같은 N16 구성을 재현하려면 **ssikssik Jetlink 서버 번들** `jetlink-server-0.10.4-ssikssik-0.7-linux-aarch64.tar.gz`와 체크섬, 모델 레지스트리 및 사용할 모델 파일을 준비합니다. 서버 번들과 체크섬은 [공개 릴리스 v0.10.4-ssikssik-0.7](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-0.7)에서 내려받을 수 있습니다.
+1. 기반 설치에는 [ZoomPilot Jetlink](https://github.com/zoompilot/zoompilot) 계열의 Linux aarch64 서버를 사용했습니다. 기존 장치와 같은 N16 구성을 재현하려면 **ssikssik Jetlink 서버 번들** `jetlink-server-0.10.4-ssikssik-0.8-linux-aarch64.tar.gz`와 체크섬, 모델 레지스트리 및 사용할 모델 파일을 준비합니다. 서버 번들과 체크섬은 [공개 릴리스 v0.10.4-ssikssik-0.8](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-0.8)에서 내려받을 수 있습니다.
 2. 당시 최소 구성은 JetPack과 맞는 ARM64 TensorRT 10.16.2.10 / CUDA 13.2 계열 패키지 `libnvinfer10`, `libnvinfer-plugin10`, `libnvonnxparsers10` 세 가지였습니다. 일치하는 패키지 파일을 준비한 뒤 `sudo apt-get -s --no-remove --no-install-recommends install ./libnvinfer10_*.deb ./libnvinfer-plugin10_*.deb ./libnvonnxparsers10_*.deb`로 설치 계획을 확인합니다. 검토 후 같은 명령에서 `-s`를 빼고 설치합니다.
-3. 번들이 있는 디렉터리에서 `sha256sum -c jetlink-server-0.10.4-ssikssik-0.7-linux-aarch64.tar.gz.sha256`을 실행합니다. 새 버전 디렉터리에 풀고 `bin/jetlink-server --version`과 `bin/jetlink-server backends --backend trt`로 서버 버전과 `trt: usable` 여부를 확인합니다.
+3. 번들이 있는 디렉터리에서 `sha256sum -c jetlink-server-0.10.4-ssikssik-0.8-linux-aarch64.tar.gz.sha256`을 실행합니다. 새 버전 디렉터리에 풀고 `bin/jetlink-server --version`과 `bin/jetlink-server backends --backend trt`로 서버 버전과 `trt: usable` 여부를 확인합니다.
 4. 서버 릴리스는 `/opt/jetlink/<버전>` 아래에 두고 `/opt/jetlink/current`로 활성 버전을 가리킵니다. 새 설치에서는 **기반 릴리스에 포함된** `share/jetlink/systemd/jetlink-server.service`, `share/jetlink/udev/99-jetlink-usb-wakeup.rules`, Jetson용 GPU 서비스 설정을 설치한 뒤 해당 릴리스의 서비스 환경 파일을 사용합니다. 기존 설치를 갱신할 때는 서비스 환경 파일과 이전 릴리스 디렉터리를 백업한 뒤 전환합니다.
 5. 기존 환경은 `/etc/jetlink/server.env`에서 `JETLINK_CACHE_DIR=/mnt/data/jetlink`, `JETLINK_SLEEP_AFTER=300`을 사용합니다. 이 300초는 **USB 장치가 사라진 뒤**부터이며 시동 신호와 연동되지 않습니다. 서비스가 시작되기 전에 캐시 저장소가 마운트돼 있어야 합니다. 새로 설치한 udev 규칙과 서비스 파일을 반영한 뒤 아래 명령을 실행합니다.
 

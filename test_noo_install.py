@@ -7,8 +7,8 @@ import tempfile
 import unittest
 
 
-PREVIOUS = "0.10.4-ssikssik-0.6"
-STABLE = "0.10.4-ssikssik-0.7"
+PREVIOUS = "0.10.4-ssikssik-0.7"
+STABLE = "0.10.4-ssikssik-0.8"
 SOURCE = Path(__file__).with_name("install-n16.sh").read_text()
 
 
