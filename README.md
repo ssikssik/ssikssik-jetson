@@ -1,5 +1,7 @@
 # ssikssik Jetson · Jetlink 서버 및 주행 모델 설치
 
+[Springbok NOO v8과 JetLink V3 동시 추론 시험](noo-v8/README.md)은 Orin NX용 선택 기능입니다. 기존 서버의 자동 업데이트 대상에는 포함되지 않습니다.
+
 **Jetson Orin NX 8GB·16GB와 Orin Nano 8GB**에서 Jetlink 서버를 설치하거나 업데이트할 수 있습니다.
 
 **이미 사용 중이라면** [기존 사용자 업데이트 가이드](upgrade.md)에서 서버 버전별 절차를 먼저 확인하세요.

@@ -1,0 +1,27 @@
+[Unit]
+Description=Springbok NOO v8 supplemental inference for JetLink V3
+Requires=ssikssik-noo-v8.socket
+After=ssikssik-noo-v8.socket
+PartOf=ssikssik-noo-v8.socket
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+DynamicUser=yes
+SupplementaryGroups=video render
+Sockets=ssikssik-noo-v8.socket
+WorkingDirectory=/opt/ssikssik-noo-v8
+ExecStart=/opt/ssikssik-noo-v8/run.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

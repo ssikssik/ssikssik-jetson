@@ -1,0 +1,66 @@
+{
+  "bundle": {
+    "url": "https://upload.shind0.synology.me/models/jetlink-host-8259e3e08d88c8cd92d128e48feec5351acb3869/precompiled-runtime.tar.gz",
+    "sha256": "92dbe7e7309d9211f2232ca2a6d4e566fe9d6d326864eb043886b3a2b33d861a",
+    "size": 139450435
+  },
+  "trt103": [
+    {
+      "url": "https://repo.download.nvidia.com/jetson/common/pool/main/c/cuda-cudart/cuda-cudart-12-6_12.6.68-1_arm64.deb",
+      "sha256": "54456ed3372670d6a6d7e19d5971ec234800fe620dfb822aa751bc7d80f2a516",
+      "size": 181586
+    },
+    {
+      "url": "https://repo.download.nvidia.com/jetson/common/pool/main/libc/libcudla/libcudla-12-6_12.6.68-1_arm64.deb",
+      "sha256": "bc14ff94b6211e7536b54faa6a7f38bb67a919671869c22d13b2bcae2146887c",
+      "size": 29296
+    },
+    {
+      "url": "https://repo.download.nvidia.com/jetson/common/pool/main/t/tensorrt/libnvinfer-plugin10_10.3.0.30-1+cuda12.5_arm64.deb",
+      "sha256": "709a8b3111e4d5966abaa806de3282c59586e175f3db9898f3f2a3bf93a5886b",
+      "size": 4950578
+    },
+    {
+      "url": "https://repo.download.nvidia.com/jetson/common/pool/main/t/tensorrt/libnvinfer-vc-plugin10_10.3.0.30-1+cuda12.5_arm64.deb",
+      "sha256": "318238a61b8a434ed54d148c05b31bebca0ad072657721a596190177fc1306d5",
+      "size": 211702
+    },
+    {
+      "url": "https://repo.download.nvidia.com/jetson/common/pool/main/t/tensorrt/libnvinfer10_10.3.0.30-1+cuda12.5_arm64.deb",
+      "sha256": "fabaad3ac8a50cf25da83a25938844808be4a3a43c2e76ea0b70b9cd2c6234bc",
+      "size": 101481228
+    },
+    {
+      "url": "https://repo.download.nvidia.com/jetson/common/pool/main/t/tensorrt/libnvonnxparsers10_10.3.0.30-1+cuda12.5_arm64.deb",
+      "sha256": "042e21f28a271934d3c497504b41533e25f044893474e7567e3042e803384950",
+      "size": 815430
+    },
+    {
+      "url": "https://repo.download.nvidia.com/jetson/common/pool/main/t/tensorrt/python3-libnvinfer_10.3.0.30-1+cuda12.5_arm64.deb",
+      "sha256": "d2b7d6e9755e7dc470c1bdb2a5564c0916989ae6a4b4063a1cbfc2510b644a6d",
+      "size": 649382
+    },
+    {
+      "url": "https://repo.download.nvidia.com/jetson/common/pool/main/n/nvidia-l4t-dla-compiler/nvidia-l4t-dla-compiler_36.4.7-20250918154033_arm64.deb",
+      "sha256": "676e43d47472a7d486e4dac0ae8e0924c62910d1a2dd4be3acfdb65f75f26564",
+      "size": 2791444
+    }
+  ],
+  "python310": [
+    {
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.10.19%2B20251014-aarch64-unknown-linux-gnu-install_only.tar.gz",
+      "size": 43024642,
+      "sha256": "c4c760f49dbba10a0f91b2fd52c847dd50cbe7cb8cb19bb7598c4dc38a358e9c"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/fc/a5/4beee6488160798683eed5bdb7eead455892c3b4e1f78d79d8d3f3b084ac/numpy-1.26.4-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+      "size": 14219016,
+      "sha256": "d209d8969599b27ad20994c8e41936ee0964e6da07478d6c35016bc386b66ad4"
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/5d/b4/5905cc801fd02a150204c97e18bbdabe4d167b84f7453d241c080128a576/cuda_python-12.6.2.post1-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+      "size": 24497758,
+      "sha256": "be1f268aae08d509e4af2d8b8465b74351de39d8f439a5a98caf9b276e027d9b"
+    }
+  ]
+}

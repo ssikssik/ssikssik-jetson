@@ -1,0 +1,9 @@
+[Unit]
+Description=Private socket for JetLink V3 NOO v8
+
+[Socket]
+ListenStream=/run/ssikssik-noo-v8/infer.sock
+SocketMode=0600
+DirectoryMode=0700
+Backlog=1
+RemoveOnStop=yes

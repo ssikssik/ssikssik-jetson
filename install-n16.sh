@@ -11,7 +11,11 @@ N16_4_BRIDGE
 # Active release for manual, USB, SSH and post-bridge updates.
 readonly version=0.10.4-ssikssik-0.6
 readonly sha256=6df7d401e27145b9ae7270103788ccfb4158ea9cd438f0ab1ecf873772c55eb4
-archive="jetlink-server-$version-linux-aarch64.tar.gz"
+# NOO is opt-in and offline only. USB and SSH release readers must still
+# see exactly one active version and digest above.
+readonly noo_version=0.10.4-ssikssik-0.7
+readonly noo_sha256=3cc124e735701f8bd660ef51ad99a04eca6a1964b463c0273e755e820c898709
+
 url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$version"
 root=/opt/jetlink
 unit=jetlink-server.service
@@ -30,8 +34,25 @@ if [[ $# == 2 && $2 == --power-order-only ]]; then
   power_only=1
   set -- "$1"
 fi
+target_version=$version
+expected_hash=$sha256
+rollback_noo=0
+if [[ $# == 4 && $3 == --offline ]]; then
+  case "$2" in
+    --noo-v8)
+      target_version=$noo_version
+      expected_hash=$noo_sha256
+      [[ $expected_hash =~ ^[0-9a-f]{64}$ ]] || die '검증된 NOO v8 서버 번들이 아직 없습니다.'
+      ;;
+    --rollback-noo-v8) rollback_noo=1 ;;
+    *) die '지원하지 않는 서버 설치 옵션입니다.' ;;
+  esac
+  set -- "$1" "$3" "$4"
+fi
+archive="jetlink-server-$target_version-linux-aarch64.tar.gz"
 offline=
 if [[ $# == 3 && $2 == --offline ]]; then
+  [[ -n $3 && -d $3 ]] || die '서버 번들이 있는 디렉터리를 지정하세요.'
   offline=$(cd -- "$3" && pwd -P)
   set -- "$1"
 fi
@@ -317,6 +338,15 @@ if (( power_only )); then
   exit 0
 fi
 
+# Check under the install lock, before downloading or unpacking anything.
+active=
+if [[ -f $root/current/VERSION ]]; then active=$(<"$root/current/VERSION"); fi
+if (( rollback_noo )); then
+  [[ $active == "$noo_version" ]] || die 'NOO v8 서버가 설치된 경우에만 복원할 수 있습니다.'
+elif [[ $active == "$noo_version" && $target_version == "$version" ]]; then
+  die 'NOO v8 서버를 유지합니다. 복원할 때만 --parked --rollback-noo-v8 --offline DIR을 사용하세요.'
+fi
+
 for file in "$archive" "$archive.sha256"; do
   if [[ -n $offline ]]; then
     cp -- "$offline/$file" "$file"
@@ -325,15 +355,15 @@ for file in "$archive" "$archive.sha256"; do
   curl --proto '=https' --proto-redir '=https' -fLSs --retry 3 --connect-timeout 15 -o "$file" "$url/$file"
 done
 read -r published_hash published_name < "$archive.sha256"
-[[ $published_hash == "$sha256" && $published_name == "$archive" ]] || die '릴리스 체크섬이 스크립트의 고정 체크섬과 다릅니다.'
-printf '%s  %s\n' "$sha256" "$archive" | sha256sum -c -
+[[ $published_hash == "$expected_hash" && $published_name == "$archive" ]] || die '릴리스 체크섬이 스크립트의 고정 체크섬과 다릅니다.'
+printf '%s  %s\n' "$expected_hash" "$archive" | sha256sum -c -
 
 install -d -m 0755 "$root"
 stage=$(mktemp -d "$root/.n16-install.XXXXXXXX")
 tar -xzf "$archive" --no-same-owner --no-same-permissions -C "$stage"
 bundle="$stage/${archive%.tar.gz}"
 server="$bundle/bin/jetlink-server"
-[[ $("$server" --version) == "$version" ]] || die '서버 번들의 버전이 맞지 않습니다.'
+[[ $("$server" --version) == "$target_version" ]] || die '서버 번들의 버전이 맞지 않습니다.'
 if ! backend=$("$server" backends --backend trt 2>&1) || ! grep -q '^trt: usable:' <<< "$backend"; then
   printf '%s\n' "$backend" >&2
   die 'TensorRT 백엔드를 사용할 수 없습니다. 설치 가이드의 JetPack 런타임 구성을 확인하세요.'
@@ -349,13 +379,14 @@ if [[ -L $root/current ]]; then
 elif [[ -e $root/current || -e $env_file || $(systemctl show "$unit" -p LoadState --value) != not-found ]]; then
   die '일부 Jetlink 설정이 이미 있습니다. 기존 구성을 확인한 뒤 실행하세요.'
 fi
-if [[ -e $root/$version || -L $root/$version ]]; then
-  [[ ! -L $root/$version && -d $root/$version ]] &&
-    cmp -s "$server" "$root/$version/bin/jetlink-server" &&
-    cmp -s "$bundle/bin/ssikssik_wifi.py" "$root/$version/bin/ssikssik_wifi.py" ||
+if [[ -e $root/$target_version || -L $root/$target_version ]]; then
+  [[ ! -L $root/$target_version && -d $root/$target_version ]] &&
+    cmp -s "$bundle/VERSION" "$root/$target_version/VERSION" &&
+    cmp -s "$server" "$root/$target_version/bin/jetlink-server" &&
+    cmp -s "$bundle/bin/ssikssik_wifi.py" "$root/$target_version/bin/ssikssik_wifi.py" ||
     die '같은 버전 디렉터리의 파일이 번들과 다릅니다. 기존 파일을 보존했습니다.'
 else
-  mv -T -- "$bundle" "$root/$version"
+  mv -T -- "$bundle" "$root/$target_version"
 fi
 
 if [[ -z $previous ]]; then
@@ -363,10 +394,10 @@ if [[ -z $previous ]]; then
   created_env=1
   printf 'JETLINK_CACHE_DIR=%s\nJETLINK_SLEEP_AFTER=300\nJETLINK_STATUS_PORT=0\n' "$cache" > "$env_file"
   created_unit=1
-  install -m 0644 "$root/$version/share/jetlink/systemd/$unit" "$unit_dir/$unit"
+  install -m 0644 "$root/$target_version/share/jetlink/systemd/$unit" "$unit_dir/$unit"
   if [[ ! -e $rule && ! -L $rule ]]; then
     created_rule=1
-    install -m 0644 "$root/$version/share/jetlink/udev/${rule##*/}" "$rule"
+    install -m 0644 "$root/$target_version/share/jetlink/udev/${rule##*/}" "$rule"
     udevadm control --reload-rules
     udevadm trigger --subsystem-match=usb --attr-match=bDeviceClass=09 --action=add
   fi
@@ -383,7 +414,7 @@ fi
 install_power_order
 
 switched=1
-select_release "$version"
+select_release "$target_version"
 if [[ -z $previous ]]; then
   fresh_started=1
   systemctl enable --now "$unit"
@@ -392,11 +423,11 @@ else
 fi
 for ((attempt=0; attempt<15; attempt++)); do
   pid=$(systemctl show "$unit" -p MainPID --value)
-  if [[ $pid =~ ^[1-9][0-9]*$ && $(readlink -f "/proc/$pid/exe") == "$root/$version/bin/jetlink-server" ]]; then
+  if [[ $pid =~ ^[1-9][0-9]*$ && $(readlink -f "/proc/$pid/exe") == "$root/$target_version/bin/jetlink-server" ]]; then
     sleep 3
     if systemctl is-active --quiet "$unit" && [[ $(systemctl show "$unit" -p MainPID --value) == "$pid" ]]; then
       install_usbc_awake_guard
-      printf 'ssikssik Jetlink 서버 설치 완료 (%s)\n' "$version"
+      printf 'ssikssik Jetlink 서버 설치 완료 (%s)\n' "$target_version"
       exit 0
     fi
   fi
