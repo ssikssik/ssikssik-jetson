@@ -27,12 +27,12 @@ UNITS = Path('/etc/systemd/system')
 SERVICE = 'ssikssik-noo-v8.service'
 SOCKET = 'ssikssik-noo-v8.socket'
 MARKER = 'verified-version'
-REVISION = 2
+REVISION = 3
 RESTORE = 'before-integrated.json'
 RECEIPT = 'verified-files.json'
-SHA = '8481d32731445ff8e06e2190c3ceab00dae52e4d57557ca78e0c3c950a768e97'
-SIZE = 840876396
-SHARE = '3d83fb88b8db4e1a82b6fd1d80670c5d'
+SHA = '0e42a00ec008efcce119cbafecf3f4924102316671b2625ca919a4bf8f5ba030'
+SIZE = 840876760
+SHARE = '33d2f48cb5ba46248013b81e15423954'
 URL = f'https://lunabox.myqnapcloud.com/share.cgi?ssid={SHARE}&fid={SHARE}&open=normal&ep='
 MODEL = f'models/{SHA[:16]}.onnx'
 ENGINE = f'engines/{SHA[:16]}.trt10.16.2.10.Orin-sm87'
@@ -176,7 +176,7 @@ def ensure_engine(work):
     if digest(model) != SHA:
       raise ValueError('기존 통합 모델의 해시가 다릅니다. 덮어쓰지 않습니다.')
   else:
-    model = work / 'springbock_noo_v8.onnx'
+    model = work / 'springbock_noo_v8_r2.onnx'
     stage(model)
     if digest(model) != SHA:
       raise ValueError('통합 모델 해시 불일치')
@@ -248,7 +248,7 @@ def restore_legacy():
     else:
       marker.unlink(missing_ok=True)
     (ROOT / RESTORE).unlink()
-  elif present(marker) and marker.read_text().strip() == '2':
+  elif present(marker) and marker.read_text().strip() in ('2', str(REVISION)):
     marker.unlink()
   (ROOT / RECEIPT).unlink(missing_ok=True)
   if not any(ROOT.iterdir()):
@@ -265,7 +265,7 @@ def update():
     raise ValueError('기존 설치를 확인할 수 없습니다.')
   marker = ROOT / MARKER
   version = int(marker.read_text()) if present(marker) else 0
-  if version not in (0, 1, REVISION):
+  if version not in (0, 1, 2, REVISION):
     raise ValueError('지원하지 않는 NOO v8 설치 버전')
   state = legacy_state()
   verified = (version == REVISION and cache_ready() and present(ROOT / RECEIPT)
@@ -302,8 +302,9 @@ def update():
     checkpoint()
   except BaseException:
     if not verified:
-      if version == 1:
-        atomic(MARKER, 1)
+      # The 0.9 engine and model have distinct names and remain valid on failure.
+      if version in (1, 2):
+        atomic(MARKER, version)
       else:
         marker.unlink(missing_ok=True)
     resume(state)
@@ -327,7 +328,7 @@ def acquire(lock, timeout):
 
 def check_server():
   if (BIN.resolve(strict=True).parent / 'noo-v8' != HERE or
-      not re.fullmatch(rb'0\.10\.4-ssikssik-0\.9(?:\.[1-9][0-9]{0,5})?',
+      not re.fullmatch(rb'0\.10\.4-ssikssik-0\.9\.[1-9][0-9]{0,5}',
                            subprocess.check_output([BIN, '--version'], timeout=4).strip())):
     raise Deferred('설치 중 JetLink 서버 변경')
 

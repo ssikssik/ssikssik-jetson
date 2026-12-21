@@ -79,13 +79,13 @@ class Helper(unittest.TestCase):
     else:
       self.assertIsNone(env)
       self.assertEqual(cmd, ('/bin/bash', self.src / 'check-inference.sh', '--parked'))
-      self.assertTrue(not self.marker.exists() or self.marker.read_text() == '1\n')
+      self.assertTrue(not self.marker.exists() or self.marker.read_text() in ('1\n', '2\n'))
       self.test()
 
   def test_fresh_then_verified(self):
     (self.cache / 'pick.json').write_bytes(b'original')
     a.update()
-    self.assertEqual(self.marker.read_text(), '2\n')
+    self.assertEqual(self.marker.read_text(), '3\n')
     self.assertEqual((self.cache / 'pick.json').read_bytes(), b'original')
     a.update()
     self.stage.assert_called_once()
@@ -93,6 +93,31 @@ class Helper(unittest.TestCase):
     self.system.assert_not_called()
     a.restore_legacy()
     self.assertFalse(a.ROOT.exists())
+
+  def test_r2_requires_new_probe_and_keeps_r1_on_failure(self):
+    self.old()
+    self.state[:] = [False, False, False]
+    self.marker.write_text('2\n')
+    a.atomic(a.RESTORE, {'revision': 1, 'state': [True, True, True]})
+    a.atomic(a.RECEIPT, {'old': True})
+    old_model = self.cache / 'models/8481d32731445ff8.onnx'
+    old_model.parent.mkdir()
+    old_model.write_bytes(b'camera-r1')
+    self.test.side_effect = RuntimeError('failed r2 probe')
+    with self.assertRaises(RuntimeError):
+      a.update()
+    self.assertEqual(self.marker.read_text(), '2\n')
+    self.assertEqual(old_model.read_bytes(), b'camera-r1')
+    self.test.side_effect = None
+    a.update()
+    self.assertEqual(self.marker.read_text(), '3\n')
+    self.assertEqual(self.test.call_count, 2)
+    a.update()
+    self.assertEqual(self.test.call_count, 2)
+    self.stage.assert_called_once()
+    a.restore_legacy()
+    self.assertEqual(self.marker.read_text(), '1\n')
+    self.assertEqual(self.state, [True, True, True])
 
   def test_rebuild_on_engine_change_without_extra_download(self):
     a.update()
@@ -115,7 +140,7 @@ class Helper(unittest.TestCase):
   def test_legacy_then_offline_rollback(self):
     self.old()
     a.update()
-    self.assertEqual(self.marker.read_text(), '2\n')
+    self.assertEqual(self.marker.read_text(), '3\n')
     self.assertEqual(self.state, [False, False, False])
     self.assertEqual((a.ROOT / 'noo_worker.py').read_bytes(), b'legacy')
     a.update()
@@ -177,10 +202,10 @@ class Helper(unittest.TestCase):
 
   def test_newer_marker_preserved(self):
     self.old()
-    self.marker.write_text('3\n')
+    self.marker.write_text('4\n')
     with self.assertRaises(ValueError):
       a.update()
-    self.assertEqual(self.marker.read_text(), '3\n')
+    self.assertEqual(self.marker.read_text(), '4\n')
     self.system.assert_not_called()
 
 
@@ -208,15 +233,15 @@ class ServerHandoff(unittest.TestCase):
     with tempfile.TemporaryDirectory() as tmp:
       root = Path(tmp).resolve()
       current = root / 'current'
-      for version in ('0.8', '0.9'):
+      for version in ('0.8', '0.9.1'):
         folder = root / version / 'bin'
         folder.mkdir(parents=True)
         (folder / 'jetlink-server').touch()
-      current.symlink_to(root / '0.9')
-      with patch.multiple(a, BIN=current / 'bin/jetlink-server', HERE=root / '0.9/bin/noo-v8'), \
-          patch.object(a.subprocess, 'check_output', return_value=b'0.10.4-ssikssik-0.9\n') as command:
+      current.symlink_to(root / '0.9.1')
+      with patch.multiple(a, BIN=current / 'bin/jetlink-server', HERE=root / '0.9.1/bin/noo-v8'), \
+          patch.object(a.subprocess, 'check_output', return_value=b'0.10.4-ssikssik-0.9.1\n') as command:
         a.check_server()
-        command.return_value = b'0.10.4-ssikssik-0.8\n'
+        command.return_value = b'0.10.4-ssikssik-0.9\n'
         with self.assertRaises(a.Deferred):
           a.check_server()
         current.unlink()
