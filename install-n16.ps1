@@ -26,9 +26,9 @@ $remoteCommand = @'
 set -e
 folder=$(mktemp -d /tmp/ssikssik-n16.XXXXXXXX)
 trap 'rm -rf -- $folder' EXIT
-base=https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/1fd0236257c0cad9587b1fe18e26d9bfe0956f4c
+base=https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/a7f157a8f7530b0f75130acb3cb9464a7a95fcc7
 curl -fsSL --retry 3 $base/install-n16.sh -o $folder/install-n16.sh
-echo da76223bb27c53745c4a50617b3ac52db6ecdd9c84c7f6d71f0f8f83de7d3e1b $folder/install-n16.sh | sha256sum -c -
+echo 8adf0933ad1849f8b5a3de197a339f51bdc392e41d2591f450efe060759babca $folder/install-n16.sh | sha256sum -c -
 curl -fsSL --retry 3 $base/model_setup.py -o $folder/model_setup.py
 echo 18ad944bc32d9b2c47bec2266f331137f88165173eefb5a905f148bfc3975957 $folder/model_setup.py | sha256sum -c -
 curl -fsSL --retry 3 $base/models.json -o $folder/models.json
