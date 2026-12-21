@@ -9,12 +9,12 @@ sha256=ea72ded63bacb266cb8d4880cdb390f7c7017b919280c0af7d4bc55cadcdc220
 N16_4_BRIDGE
 
 # Active release for manual, USB, SSH and post-bridge updates.
-readonly version=0.10.4-ssikssik-0.6
-readonly sha256=6df7d401e27145b9ae7270103788ccfb4158ea9cd438f0ab1ecf873772c55eb4
-# NOO is opt-in and offline only. USB and SSH release readers must still
-# see exactly one active version and digest above.
-readonly noo_version=0.10.4-ssikssik-0.7
-readonly noo_sha256=3cc124e735701f8bd660ef51ad99a04eca6a1964b463c0273e755e820c898709
+readonly version=0.10.4-ssikssik-0.7
+readonly sha256=3cc124e735701f8bd660ef51ad99a04eca6a1964b463c0273e755e820c898709
+# Only an explicit offline rollback can select the previous server.
+# The optional NOO worker is installed separately, never by a server update.
+readonly previous_version=0.10.4-ssikssik-0.6
+readonly previous_sha256=6df7d401e27145b9ae7270103788ccfb4158ea9cd438f0ab1ecf873772c55eb4
 
 url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$version"
 root=/opt/jetlink
@@ -39,12 +39,12 @@ expected_hash=$sha256
 rollback_noo=0
 if [[ $# == 4 && $3 == --offline ]]; then
   case "$2" in
-    --noo-v8)
-      target_version=$noo_version
-      expected_hash=$noo_sha256
-      [[ $expected_hash =~ ^[0-9a-f]{64}$ ]] || die '검증된 NOO v8 서버 번들이 아직 없습니다.'
+    --noo-v8) : ;;  # Accept the original offline 0.7 installation command.
+    --rollback-noo-v8)
+      rollback_noo=1
+      target_version=$previous_version
+      expected_hash=$previous_sha256
       ;;
-    --rollback-noo-v8) rollback_noo=1 ;;
     *) die '지원하지 않는 서버 설치 옵션입니다.' ;;
   esac
   set -- "$1" "$3" "$4"
@@ -342,9 +342,9 @@ fi
 active=
 if [[ -f $root/current/VERSION ]]; then active=$(<"$root/current/VERSION"); fi
 if (( rollback_noo )); then
-  [[ $active == "$noo_version" ]] || die 'NOO v8 서버가 설치된 경우에만 복원할 수 있습니다.'
-elif [[ $active == "$noo_version" && $target_version == "$version" ]]; then
-  die 'NOO v8 서버를 유지합니다. 복원할 때만 --parked --rollback-noo-v8 --offline DIR을 사용하세요.'
+  [[ $active == "$version" ]] || die '0.7 서버가 설치된 경우에만 0.6으로 복원할 수 있습니다.'
+elif [[ $active =~ ^0\.10\.4-ssikssik-0\.([1-9][0-9]{0,5})$ ]] && (( BASH_REMATCH[1] > ${version##*.} )); then
+  die '설치된 서버가 더 최신입니다. 기존 서버를 유지합니다.'
 fi
 
 for file in "$archive" "$archive.sha256"; do
