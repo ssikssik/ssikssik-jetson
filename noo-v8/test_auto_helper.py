@@ -1,4 +1,5 @@
 """Exercise fresh, legacy, damaged, interrupted and already verified helper paths offline."""
+import fcntl
 import hashlib
 from pathlib import Path
 import subprocess
@@ -160,6 +161,48 @@ class Helper(unittest.TestCase):
       a.update()
     self.assertTrue((a.ROOT / 'unmanaged').exists())
     self.stage.assert_not_called()
+
+
+class ServerHandoff(unittest.TestCase):
+  def test_accepts_lease_during_server_health_check(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / 'upgrade.lock'
+      with path.open('a') as installer, path.open('a') as updater:
+        fcntl.flock(installer, fcntl.LOCK_EX)
+        with self.assertRaises(a.Deferred):
+          a.acquire(updater, timeout=0)
+        with patch.object(a.time, 'sleep', side_effect=lambda _: fcntl.flock(installer, fcntl.LOCK_UN)) as sleep:
+          a.acquire(updater, timeout=30)
+          sleep.assert_called_once_with(.2)
+        with self.assertRaises(BlockingIOError):
+          fcntl.flock(installer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+  def test_cancellation_while_waiting(self):
+    with patch.object(a, 'cancelled', False), patch.object(a.fcntl, 'flock', side_effect=BlockingIOError), \
+        patch.object(a.time, 'sleep', side_effect=a.cancel) as sleep, self.assertRaises(a.Deferred):
+      a.acquire(None, timeout=30)
+    sleep.assert_called_once_with(.2)
+
+  def test_server_rollback_must_not_run_stale_installer(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      root = Path(tmp).resolve()
+      current = root / 'current'
+      for version in ('0.7', '0.8'):
+        folder = root / version / 'bin'
+        folder.mkdir(parents=True)
+        (folder / 'jetlink-server').touch()
+      current.symlink_to(root / '0.8')
+      with patch.multiple(a, BIN=current / 'bin/jetlink-server', HERE=root / '0.8/bin/noo-v8'), \
+          patch.object(a.subprocess, 'check_output', return_value=b'0.10.4-ssikssik-0.8\n') as command:
+        a.check_server()
+        command.return_value = b'0.10.4-ssikssik-0.7\n'
+        with self.assertRaises(a.Deferred):
+          a.check_server()
+        current.unlink()
+        current.symlink_to(root / '0.7')
+        with self.assertRaises(a.Deferred):
+          a.check_server()
+        self.assertEqual(command.call_count, 2)
 
 
 class Cancellation(unittest.TestCase):

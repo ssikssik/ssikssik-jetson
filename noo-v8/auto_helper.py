@@ -319,6 +319,27 @@ def update():
     activate(work, not reuse)
 
 
+def acquire(lock, timeout):
+  # The freshly restarted USB host can answer before install-n16.sh finishes
+  # its health check. Let that transaction commit or roll back under the lock.
+  deadline = time.monotonic() + timeout
+  while True:
+    checkpoint()
+    try:
+      fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+      return
+    except BlockingIOError:
+      if time.monotonic() >= deadline:
+        raise Deferred('다른 설치 작업 진행 중')
+      time.sleep(.2)
+
+
+def check_server():
+  if (BIN.resolve(strict=True).parent / 'noo-v8' != HERE or
+      subprocess.check_output([BIN, '--version'], timeout=4).strip() != b'0.10.4-ssikssik-0.8'):
+    raise Deferred('설치 중 JetLink 서버 변경')
+
+
 def main():
   if os.geteuid() or sys.argv[1:] != ['--parked']:
     raise ValueError('관리자 권한 및 주차 확인이 필요합니다.')
@@ -326,15 +347,13 @@ def main():
   signal.signal(signal.SIGTERM, cancel)
   signal.signal(signal.SIGINT, cancel)
   if (os.uname().machine != 'aarch64' or not Path('/etc/nv_tegra_release').read_text().startswith('# R39 (release), REVISION: 2.1,')
-      or not subprocess.check_output(['dpkg-query', '-W', '-f=${Version}', 'libnvinfer10'], timeout=4).startswith(b'10.16.2.10-')
-      or subprocess.check_output([BIN, '--version'], timeout=4).strip() != b'0.10.4-ssikssik-0.8'):
+      or not subprocess.check_output(['dpkg-query', '-W', '-f=${Version}', 'libnvinfer10'], timeout=4).startswith(b'10.16.2.10-')):
     raise ValueError('지원하지 않는 JetLink 플랫폼입니다.')
   with open('/run/lock/ssikssik-n16-install.lock', 'a') as server, open('/run/ssikssik-noo-v8.lock', 'a') as helper:
-    for lock in (server, helper):
-      try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-      except BlockingIOError:
-        raise Deferred('다른 설치 작업 진행 중')
+    acquire(server, timeout=30)
+    acquire(helper, timeout=0)
+    check_server()
+    checkpoint()
     update()
 
 
