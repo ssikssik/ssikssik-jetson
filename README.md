@@ -1,8 +1,10 @@
 # ssikssik Jetson · Jetlink 서버 및 주행 모델 설치
 
-**서버 0.9.2**는 페어링된 EV4의 [USB 주차 절전](usb-sc7/README.md)을 지원합니다. 기존 USB 방식으로 설정한 젯슨은 서버를 업데이트해도 페어링과 절전 서비스를 유지합니다. 새 기기는 별도 설정이 필요합니다. 일반 업데이트만으로는 자동 절전이 켜지지 않으며 부팅 설정도 바뀌지 않습니다. 절전 및 문 열림 복귀는 와이파이 없이 동작합니다. 업데이트 파일을 받을 때는 콤마에 인터넷 연결이 필요합니다.
+**서버 0.9.2a**는 USB로 연결된 콤마가 요청하면 주차 중에도 젯슨의 Wi-Fi와 유선 LAN IPv4 주소를 보냅니다. 웹 화면에서 주소를 아직 받지 못한 경우와 네트워크에 IPv4 주소가 없는 경우를 구분합니다. ‘마지막 확인 IP’는 주차 중 마지막으로 확인한 주소입니다.
 
-[Springbok NOO v8 통합 모델 r2](noo-v8/README.md)는 Orin NX용 선택 기능입니다. 기본값은 꺼짐입니다. 최신 콤마에서 JetLink USB와 Springbok을 선택하고 NOO v8을 켜면, 시동을 끈 상태에서 서버 0.9.2가 통합 모델을 자동 준비하고 기본 TensorRT에서 120초간 추론을 검사합니다. 기존 0.9에서 NOO v8을 사용한 경우에도 젯슨을 인터넷에 연결해 새 모델을 준비하세요.
+기존과 동일하게 페어링된 EV4의 [USB 주차 절전](usb-sc7/README.md)을 지원합니다. 기존 USB 방식으로 설정한 젯슨은 서버를 업데이트해도 페어링과 절전 서비스를 유지합니다. 새 기기는 별도 설정이 필요합니다. 일반 업데이트만으로는 자동 절전이 켜지지 않으며 부팅 설정도 바뀌지 않습니다. 절전 및 문 열림 복귀는 와이파이 없이 동작합니다. 업데이트 파일을 받을 때는 콤마에 인터넷 연결이 필요합니다.
+
+[Springbok NOO v8 통합 모델 r2](noo-v8/README.md)는 Orin NX용 선택 기능입니다. 기본값은 꺼짐입니다. 최신 콤마에서 JetLink USB와 Springbok을 선택하고 NOO v8을 켜면, 시동을 끈 상태에서 서버 0.9.2a가 통합 모델을 자동 준비하고 기본 TensorRT에서 120초간 추론을 검사합니다. 기존 0.9에서 NOO v8을 사용한 경우에도 젯슨을 인터넷에 연결해 새 모델을 준비하세요.
 
 **Jetson Orin NX 8GB·16GB와 Orin Nano 8GB**에서 Jetlink 서버를 설치하거나 업데이트할 수 있습니다.
 
@@ -43,7 +45,7 @@ Windows와 Mac에서 같은 메뉴를 사용합니다. **USB는 PC에서 준비�
 
 #### 콤마 업데이트로 젯슨 서버도 갱신하기
 
-최신 ssikssik-pilot에서 시동을 끄고 JetLink USB 연결을 유지하면 서버가 `0.9.2`로 자동 업데이트됩니다. `n16.4`는 `n16.5`와 `0.9`를, `n16.5`와 `0.5`~`0.8`은 `0.9`를 거칩니다. `n16.3` 이하는 설치 메뉴 **1번**으로 서버만 갱신하세요. [버전 확인과 업데이트 문제 해결](upgrade.md)
+최신 ssikssik-pilot에서 시동을 끄고 JetLink USB 연결을 유지하면 서버가 `0.9.2a`로 자동 업데이트됩니다. `n16.4`는 `n16.5`와 `0.9`를, `n16.5`와 `0.5`~`0.8`은 `0.9`를 거칩니다. `0.9`와 `0.9.1`에서는 `0.9.2`를 거쳐 `0.9.2a`로 올라갑니다. `n16.3` 이하는 설치 메뉴 **1번**으로 서버만 갱신하세요. [버전 확인과 업데이트 문제 해결](upgrade.md)
 
 #### SSD 여유 공간과 TensorRT 엔진 관리
 
@@ -135,7 +137,7 @@ installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssi
 
 젯슨이 주행 모델을 실행하는 동안 최신 ssikssik-pilot 웹 설정의 **도구 → 주행 모델 선택 → 모델 적용 안내 아래**에서 온도, GPU 사용률, 전력, 팬 속도를 확인할 수 있습니다. 서버 `0.6`부터는 USB로 연결된 콤마가 요청하면 Wi-Fi와 유선 LAN의 IPv4 주소도 표시합니다. 네트워크에 연결하지 않아도 USB로 주행 모델을 실행할 수 있습니다.
 
-[설치 스크립트](install-n16.sh)가 [Jetlink 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-0.9.2)의 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
+[설치 스크립트](install-n16.sh)가 [Jetlink 서버 번들](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.10.4-ssikssik-0.9.2a)의 SHA-256과 TensorRT 사용 가능 여부를 확인한 뒤 서비스를 시작합니다. 기존 설치를 업데이트할 때는 설정과 이전 서버 버전을 보존합니다.
 
 ## 3. 설치 확인
 
@@ -146,7 +148,7 @@ USB 및 SSH 설치기는 아래 확인까지 자동으로 실행합니다. 직�
 systemctl is-active jetlink-server
 ```
 
-각각 `0.10.4-ssikssik-0.9.2`과 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
+각각 `0.10.4-ssikssik-0.9.2a`와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
 
 ## 콤마에서 신규 모델 받기
 

@@ -11,6 +11,8 @@ PREVIOUS = "0.10.4-ssikssik-0.8"
 BRIDGE = "0.10.4-ssikssik-0.9"
 BRIDGE_SHA256 = "6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28"
 STABLE = "0.10.4-ssikssik-0.9.2"
+STABLE_SHA256 = "4fdd7f0e44fcc4a669f74bfd8c52d3b34ae7442107533ef87a04d4099ad14e0c"
+LETTER = STABLE + "a"
 SOURCE = Path(__file__).with_name("install-n16.sh").read_text()
 
 
@@ -19,7 +21,8 @@ class NooInstall(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.source = SOURCE
+        # Exercise the numeric-only installer even after the optional channel goes live.
+        self.source = re.sub(r"^readonly letter_(?:version|sha256)=.*\n", "", SOURCE, flags=re.M)
         self.bundles = self.root / "offline files"
         self.bundles.mkdir()
         self.current = self.root / "current"
@@ -67,14 +70,25 @@ curl() { echo 'network attempted'; exit 22; }
             self.assertNotIn("install-helper.sh", script)
         self.assertEqual(commits[0], commits[1])
 
-    def test_online_release_url_and_digest(self):
-        start = self.source.index('[[ $EUID')
-        script = self.source[:start] + 'printf "%s %s\\n" "$url/$archive" "$expected_hash"'
+    def check_online_target(self, source, version, digest):
+        script = source[:source.index('[[ $EUID')] + 'printf "%s %s\\n" "$url/$archive" "$expected_hash"'
         result = subprocess.run(["bash", "-c", script, "check", "--parked"], capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.split(), [
-            f"https://github.com/ssikssik/ssikssik-jetson/releases/download/v{STABLE}/jetlink-server-{STABLE}-linux-aarch64.tar.gz",
-            hashlib.sha256(STABLE.encode()).hexdigest(),
+            f"https://github.com/ssikssik/ssikssik-jetson/releases/download/v{version}/jetlink-server-{version}-linux-aarch64.tar.gz",
+            digest,
         ])
+
+    def test_online_release_url_and_digest(self):
+        self.check_online_target(self.source, STABLE, hashlib.sha256(STABLE.encode()).hexdigest())
+        # The 0.9/0.9.1 receivers must still authenticate exactly the previous numeric build.
+        self.assertEqual(re.findall(r"^readonly latest_sha256=(\S+)$", SOURCE, re.M), [STABLE_SHA256])
+        if re.search(r"^readonly letter_(?:version|sha256)=", SOURCE, re.M):
+            self.assertEqual(re.findall(r"^readonly letter_version=(\S+)$", SOURCE, re.M), [LETTER])
+            digest, = re.findall(r"^readonly letter_sha256=([0-9a-f]{64})$", SOURCE, re.M)
+            self.assertNotEqual(digest, STABLE_SHA256)
+            self.check_online_target(SOURCE, LETTER, digest)
+        else:
+            self.check_online_target(SOURCE, STABLE, STABLE_SHA256)
 
     def test_default_release_readers(self):
         self.assertEqual(re.findall(r"^readonly version=(\S+)$", SOURCE, re.M), [BRIDGE])
@@ -141,14 +155,15 @@ curl() { echo 'network attempted'; exit 22; }
             self.assertEqual(result.stdout.splitlines()[-1], STABLE)
 
     def test_future_letter_patch(self):
-        letter = STABLE + "a"
+        letter = LETTER
         package = self.bundles / f"jetlink-server-{letter}-linux-aarch64.tar.gz"
         package.write_bytes(letter.encode())
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         Path(str(package) + ".sha256").write_text(f"{digest}  {package.name}\n")
         marker = "# Only an explicit offline rollback"
         self.source = self.source.replace(marker, f"readonly letter_version={letter}\nreadonly letter_sha256={digest}\n{marker}")
-        for installed in (BRIDGE + ".1z", STABLE, letter):
+        self.check_online_target(self.source, letter, digest)
+        for installed in (BRIDGE, BRIDGE + ".1", BRIDGE + ".1z", STABLE, letter):
             self.installed.write_text(installed + "\n")
             result = self.run_steps("--parked", "--offline", self.bundles)
             self.assertEqual(result.returncode, 0, result.stderr)

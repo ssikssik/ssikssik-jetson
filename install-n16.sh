@@ -13,6 +13,8 @@ readonly version=0.10.4-ssikssik-0.9
 readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
 # Numeric release retained for 0.9 and 0.9.1 receivers. Ignore inherited metadata.
 unset letter_version letter_sha256
+readonly letter_version=0.10.4-ssikssik-0.9.2a
+readonly letter_sha256=685ca8b33d2d52fb2879def2af652532e7260f0cc0012b3dc304b60e3398854d
 readonly latest_version=0.10.4-ssikssik-0.9.2
 readonly latest_sha256=4fdd7f0e44fcc4a669f74bfd8c52d3b34ae7442107533ef87a04d4099ad14e0c
 # Only an explicit offline rollback can select the previous server.
