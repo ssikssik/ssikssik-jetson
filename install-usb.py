@@ -69,8 +69,12 @@ with tempfile.TemporaryDirectory(prefix="ssikssik-") as folder:
 
 def package(prepare):
     installer = (ROOT / "install-n16.sh").read_bytes().replace(b"\r\n", b"\n")
-    settings = dict(re.findall(r"^readonly latest_(version|sha256)=([\w.-]+)$", installer.decode(), re.M))
-    version = settings["version"]
+    text = installer.decode()
+    channel = "letter" if re.search(r"^readonly letter_(version|sha256)=", text, re.M) else "latest"
+    version, = re.findall(rf"^readonly {channel}_version=(\S+)$", text, re.M)
+    digest, = re.findall(rf"^readonly {channel}_sha256=([0-9a-f]{{64}})$", text, re.M)
+    if not re.fullmatch(r"0\.10\.4-ssikssik-0\.[1-9][0-9]{0,5}(?:\.[1-9][0-9]{0,5}[a-z]?)?", version):
+        raise ValueError("서버 버전 형식 오류")
     archive = f"jetlink-server-{version}-linux-aarch64.tar.gz"
     names = (archive + ".sha256", archive)
     if prepare:
@@ -88,9 +92,9 @@ def package(prepare):
         else:
             data = path.read_bytes()
         if name == archive:
-            if hashlib.sha256(data).hexdigest() != settings["sha256"]:
+            if hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError("서버 번들 SHA-256 오류")
-        elif data.decode().split() != [settings["sha256"], archive]:
+        elif data.decode().split() != [digest, archive]:
             raise ValueError("릴리스 체크섬 오류")
         files[name] = data
     if prepare:

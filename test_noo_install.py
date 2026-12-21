@@ -10,7 +10,7 @@ import unittest
 PREVIOUS = "0.10.4-ssikssik-0.8"
 BRIDGE = "0.10.4-ssikssik-0.9"
 BRIDGE_SHA256 = "6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28"
-STABLE = "0.10.4-ssikssik-0.9.1"
+STABLE = "0.10.4-ssikssik-0.9.2"
 SOURCE = Path(__file__).with_name("install-n16.sh").read_text()
 
 
@@ -129,12 +129,47 @@ curl() { echo 'network attempted'; exit 22; }
             self.assertEqual(result.stdout.splitlines()[-1], expected)
 
     def test_patch_ordering(self):
-        for version in ("0.9.2", "0.9.11", "0.10", "0.10.1", "0.9.0", "0.9.x"):
+        for version in ("0.9.2a", "0.9.3", "0.9.11", "0.10", "0.10.1", "0.9.0", "0.9.x", "0.9a",
+                        "0.9.1A", "0.9.1aa", "0.9.01a", "0.9.1é", "0.9.1_"):
             self.installed.write_text(f"0.10.4-ssikssik-{version}\n")
             result = self.run_steps("--parked", "--offline", self.bundles)
             self.assertNotEqual(result.returncode, 0, version)
-        for version in ("0.10.4-ssikssik-0.8.9", BRIDGE, STABLE):
+        for version in ("0.10.4-ssikssik-0.8.9", BRIDGE, BRIDGE + ".1", BRIDGE + ".1z", STABLE):
             self.installed.write_text(version + "\n")
             result = self.run_steps("--parked", "--offline", self.bundles)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.splitlines()[-1], STABLE)
+
+    def test_future_letter_patch(self):
+        letter = STABLE + "a"
+        package = self.bundles / f"jetlink-server-{letter}-linux-aarch64.tar.gz"
+        package.write_bytes(letter.encode())
+        digest = hashlib.sha256(package.read_bytes()).hexdigest()
+        Path(str(package) + ".sha256").write_text(f"{digest}  {package.name}\n")
+        marker = "# Only an explicit offline rollback"
+        self.source = self.source.replace(marker, f"readonly letter_version={letter}\nreadonly letter_sha256={digest}\n{marker}")
+        for installed in (BRIDGE + ".1z", STABLE, letter):
+            self.installed.write_text(installed + "\n")
+            result = self.run_steps("--parked", "--offline", self.bundles)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines()[-1], letter)
+        result = self.run_steps("--parked", "--rollback-noo-v8", "--offline", self.bundles)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-1], PREVIOUS)
+        for installed in (STABLE + "b", STABLE + "z", BRIDGE + ".3", BRIDGE + ".10"):
+            self.installed.write_text(installed + "\n")
+            result = self.run_steps("--parked", "--offline", self.bundles)
+            self.assertNotEqual(result.returncode, 0, installed)
+            self.assertIn("더 최신", result.stderr)
+
+    def test_letter_patch_requires_both_fields_and_forward_progress(self):
+        marker = "# Only an explicit offline rollback"
+        original = self.source
+        sha = "readonly letter_sha256=" + "f" * 64
+        version = f"readonly letter_version={STABLE}a"
+        for data in (version, sha, version + "\n" + sha[:-1], version + "a\n" + sha,
+                     f"readonly letter_version={BRIDGE}.1z\n{sha}"):
+            self.source = original.replace(marker, data + "\n" + marker)
+            result = self.run_steps("--parked")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("network attempted", result.stdout)

@@ -11,14 +11,14 @@ N16_4_BRIDGE
 # Frozen target for the n16.5 and 0.5 to 0.8 receivers. They only parse integer revisions.
 readonly version=0.10.4-ssikssik-0.9
 readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
-# Active release for manual installs and patch-aware 0.9+ receivers.
-readonly latest_version=0.10.4-ssikssik-0.9.1
-readonly latest_sha256=e8dbd42107cb81465a6b51a4f816922184be66b75c10c8cb375319d89cda70aa
+# Numeric release retained for 0.9 and 0.9.1 receivers. Ignore inherited metadata.
+unset letter_version letter_sha256
+readonly latest_version=0.10.4-ssikssik-0.9.2
+readonly latest_sha256=4fdd7f0e44fcc4a669f74bfd8c52d3b34ae7442107533ef87a04d4099ad14e0c
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
 
-url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$latest_version"
 root=/opt/jetlink
 unit=jetlink-server.service
 unit_dir=/etc/systemd/system
@@ -31,13 +31,33 @@ cache=/mnt/data/jetlink
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
+# Minor, optional patch, then one optional ASCII letter. Keep 0.9.2z below 0.9.3.
+version_rank() {
+  local LC_ALL=C letter=0
+  [[ $1 =~ ^0\.10\.4-ssikssik-0\.([1-9][0-9]{0,5})(\.([1-9][0-9]{0,5})([a-z]?))?$ ]] || return 1
+  if [[ -n ${BASH_REMATCH[4]:-} ]]; then printf -v letter '%d' "'${BASH_REMATCH[4]}"; fi
+  printf '%d\n' "$(( (BASH_REMATCH[1] * 1000000 + ${BASH_REMATCH[3]:-0}) * 128 + letter ))"
+}
+
+release_version=$latest_version
+release_sha256=$latest_sha256
+if [[ ${letter_version+x} || ${letter_sha256+x} ]]; then
+  [[ ${letter_version:-} =~ [a-z]$ && ${letter_sha256:-} =~ ^[0-9a-f]{64}$ ]] ||
+    die '문자 패치 버전과 체크섬을 확인하세요.'
+  numeric_rank=$(version_rank "$latest_version") && letter_rank=$(version_rank "$letter_version") &&
+    (( letter_rank > numeric_rank )) || die '문자 패치가 현재 숫자 버전보다 최신이어야 합니다.'
+  release_version=$letter_version
+  release_sha256=$letter_sha256
+fi
+url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$release_version"
+
 power_only=0
 if [[ $# == 2 && $2 == --power-order-only ]]; then
   power_only=1
   set -- "$1"
 fi
-target_version=$latest_version
-expected_hash=$latest_sha256
+target_version=$release_version
+expected_hash=$release_sha256
 rollback_noo=0
 if [[ $# == 4 && $3 == --offline ]]; then
   case "$2" in
@@ -344,15 +364,10 @@ fi
 active=
 if [[ -f $root/current/VERSION ]]; then active=$(<"$root/current/VERSION"); fi
 if (( rollback_noo )); then
-  [[ $active == "$latest_version" ]] || die '현재 배포 버전에서만 이전 서버로 복원할 수 있습니다.'
+  [[ $active == "$release_version" ]] || die '현재 배포 버전에서만 이전 서버로 복원할 수 있습니다.'
 elif [[ $active == 0.10.4-ssikssik-0.* ]]; then
-  # Compare numeric minor and patch components. 0.10 is newer than 0.9.1.
-  for item in "$latest_version" "$active"; do
-    [[ $item =~ ^0\.10\.4-ssikssik-0\.([1-9][0-9]{0,5})(\.([1-9][0-9]{0,5}))?$ ]] ||
-      die '서버 버전 형식을 확인할 수 없습니다.'
-    revision=$((BASH_REMATCH[1] * 1000000 + ${BASH_REMATCH[3]:-0}))
-    if [[ $item == "$latest_version" ]]; then target_revision=$revision; fi
-  done
+  target_revision=$(version_rank "$release_version") && revision=$(version_rank "$active") ||
+    die '서버 버전 형식을 확인할 수 없습니다.'
   (( revision <= target_revision )) || die '설치된 서버가 더 최신입니다. 기존 서버를 유지합니다.'
 fi
 
@@ -436,7 +451,7 @@ for ((attempt=0; attempt<15; attempt++)); do
     if systemctl is-active --quiet "$unit" && [[ $(systemctl show "$unit" -p MainPID --value) == "$pid" ]]; then
       install_usbc_awake_guard
       if (( rollback_noo )); then
-        /usr/bin/python3 -I -B -u "$root/$latest_version/bin/noo-v8/auto_helper.py" --parked --restore-legacy
+        /usr/bin/python3 -I -B -u "$root/$release_version/bin/noo-v8/auto_helper.py" --parked --restore-legacy
       fi
       printf 'ssikssik Jetlink 서버 설치 완료 (%s)\n' "$target_version"
       exit 0

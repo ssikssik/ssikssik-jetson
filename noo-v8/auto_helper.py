@@ -328,7 +328,7 @@ def acquire(lock, timeout):
 
 def check_server():
   if (BIN.resolve(strict=True).parent / 'noo-v8' != HERE or
-      not re.fullmatch(rb'0\.10\.4-ssikssik-0\.9\.[1-9][0-9]{0,5}',
+      not re.fullmatch(rb'0\.10\.4-ssikssik-0\.9\.[1-9][0-9]{0,5}[a-z]?',
                            subprocess.check_output([BIN, '--version'], timeout=4).strip())):
     raise Deferred('설치 중 JetLink 서버 변경')
 

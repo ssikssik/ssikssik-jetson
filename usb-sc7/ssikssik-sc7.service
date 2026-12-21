@@ -1,0 +1,15 @@
+[Unit]
+Description=ssikssik JetLink parked SC7 controller
+After=local-fs.target
+Before=jetlink-server.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -u /usr/local/lib/ssikssik-sc7/jet.py
+ExecStopPost=/usr/bin/python3 -I -u /usr/local/lib/ssikssik-sc7/jet.py cleanup
+Restart=on-failure
+RestartSec=4
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

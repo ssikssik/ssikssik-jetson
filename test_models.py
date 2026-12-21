@@ -45,6 +45,28 @@ class ModelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 package(False)
 
+    def test_usb_letter_release(self):
+        folder = Path(__file__).parent
+        package = runpy.run_path(str(folder / "install-usb.py"))["package"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package.__globals__.update(CACHE=root, ROOT=root)
+            installer = root / "install-n16.sh"
+            text = (folder / installer.name).read_text()
+            version = "0.10.4-ssikssik-0.9.2a"
+            archive = f"jetlink-server-{version}-linux-aarch64.tar.gz"
+            data = version.encode()
+            digest = hashlib.sha256(data).hexdigest()
+            (root / archive).write_bytes(data)
+            (root / (archive + ".sha256")).write_text(f"{digest}  {archive}\n")
+            meta = f"readonly letter_version={version}\nreadonly letter_sha256={digest}\n"
+            installer.write_text(text + meta)
+            self.assertEqual(package(False)[archive], data)
+            for bad in (meta*2, meta.splitlines()[0], meta.replace("2a", "2aa")):
+                installer.write_text(text + bad)
+                with self.assertRaises(ValueError):
+                    package(False)
+
     def test_menu(self):
         self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 43)
         self.assertEqual(models.select("5")[0]["name"], "Springbok")

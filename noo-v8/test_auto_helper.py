@@ -229,6 +229,27 @@ class ServerHandoff(unittest.TestCase):
       a.acquire(None, timeout=30)
     sleep.assert_called_once_with(.2)
 
+  def test_server_version_and_probe_agree(self):
+    script = (a.HERE / 'check-inference.sh').read_text()
+    guard, = [line for line in script.splitlines() if line.startswith('[[ $("$bin" --version)')]
+    probe = 'export LC_ALL=C\nbin=version\nversion() { echo "$release"; }\nrelease=$1\n' + guard
+    with tempfile.TemporaryDirectory() as tmp:
+      folder = Path(tmp).resolve()
+      binary = folder / 'jetlink-server'
+      binary.touch()
+      with patch.multiple(a, BIN=binary, HERE=folder / 'noo-v8'), patch.object(a.subprocess, 'check_output') as command:
+        for suffix in ('1', '2', '2a', '2z', '123456a', '0', '02', '2A', '2ab', '2é', '1234567a'):
+          version = '0.10.4-ssikssik-0.9.' + suffix
+          allowed = suffix in ('1', '2', '2a', '2z', '123456a')
+          command.return_value = version.encode()
+          if allowed:
+            a.check_server()
+          else:
+            with self.assertRaises(a.Deferred):
+              a.check_server()
+          result = subprocess.run(['/bin/bash', '-c', probe, 'test', version], capture_output=True)
+          self.assertEqual(result.returncode == 0, allowed, (version, result.stderr))
+
   def test_server_rollback_must_not_run_stale_installer(self):
     with tempfile.TemporaryDirectory() as tmp:
       root = Path(tmp).resolve()
