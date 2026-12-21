@@ -12,8 +12,8 @@ N16_4_BRIDGE
 readonly version=0.10.4-ssikssik-0.9
 readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
 # Active release for manual installs and patch-aware 0.9+ receivers.
-readonly latest_version=0.10.4-ssikssik-0.9
-readonly latest_sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
+readonly latest_version=0.10.4-ssikssik-0.9.1
+readonly latest_sha256=e8dbd42107cb81465a6b51a4f816922184be66b75c10c8cb375319d89cda70aa
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823

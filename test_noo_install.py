@@ -8,7 +8,9 @@ import unittest
 
 
 PREVIOUS = "0.10.4-ssikssik-0.8"
-STABLE = "0.10.4-ssikssik-0.9"
+BRIDGE = "0.10.4-ssikssik-0.9"
+BRIDGE_SHA256 = "6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28"
+STABLE = "0.10.4-ssikssik-0.9.1"
 SOURCE = Path(__file__).with_name("install-n16.sh").read_text()
 
 
@@ -75,11 +77,15 @@ curl() { echo 'network attempted'; exit 22; }
         ])
 
     def test_default_release_readers(self):
-        self.assertEqual(re.findall(r"^readonly version=(\S+)$", SOURCE, re.M), [STABLE])
-        self.assertEqual(len(re.findall(r"^readonly sha256=([0-9a-f]{64})$", SOURCE, re.M)), 1)
+        self.assertEqual(re.findall(r"^readonly version=(\S+)$", SOURCE, re.M), [BRIDGE])
+        self.assertEqual(re.findall(r"^readonly sha256=([0-9a-f]{64})$", SOURCE, re.M), [BRIDGE_SHA256])
         self.assertEqual(re.findall(r"^version=(\S+)$", SOURCE, re.M), ["0.10.4-ssikssik-n16.5"])
         self.assertEqual(re.findall(r"^readonly latest_version=(\S+)$", SOURCE, re.M), [STABLE])
-        self.assertEqual(len(re.findall(r"^readonly latest_sha256=([0-9a-f]{64})$", SOURCE, re.M)), 1)
+        latest_digest, = re.findall(r"^readonly latest_sha256=([0-9a-f]{64})$", SOURCE, re.M)
+        self.assertNotEqual(latest_digest, BRIDGE_SHA256)
+        self.assertEqual(re.findall(r"^readonly previous_version=(\S+)$", SOURCE, re.M), [PREVIOUS])
+        self.assertEqual(re.findall(r"^readonly previous_sha256=([0-9a-f]{64})$", SOURCE, re.M),
+                         ["41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823"])
         self.assertNotIn("install-helper.sh", SOURCE)
         self.assertNotIn("ssikssik-noo-v8.service", SOURCE)
         self.installed.write_text(PREVIOUS + "\n")
@@ -123,10 +129,12 @@ curl() { echo 'network attempted'; exit 22; }
             self.assertEqual(result.stdout.splitlines()[-1], expected)
 
     def test_patch_ordering(self):
-        for version in ("0.9.1", "0.9.11", "0.10", "0.10.1", "0.9.0", "0.9.x"):
+        for version in ("0.9.2", "0.9.11", "0.10", "0.10.1", "0.9.0", "0.9.x"):
             self.installed.write_text(f"0.10.4-ssikssik-{version}\n")
             result = self.run_steps("--parked", "--offline", self.bundles)
             self.assertNotEqual(result.returncode, 0, version)
-        self.installed.write_text("0.10.4-ssikssik-0.8.9\n")
-        result = self.run_steps("--parked", "--offline", self.bundles)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        for version in ("0.10.4-ssikssik-0.8.9", BRIDGE, STABLE):
+            self.installed.write_text(version + "\n")
+            result = self.run_steps("--parked", "--offline", self.bundles)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines()[-1], STABLE)

@@ -29,7 +29,21 @@ class ModelTests(unittest.TestCase):
             package.__globals__["CACHE"] = Path(tmp)
             with self.assertRaises(FileNotFoundError) as exc:
                 package(False)
-            self.assertEqual(Path(exc.exception.filename).name, f"jetlink-server-{latest}-linux-aarch64.tar.gz.sha256")
+            archive = f"jetlink-server-{latest}-linux-aarch64.tar.gz"
+            self.assertEqual(Path(exc.exception.filename).name, archive + ".sha256")
+            # Use distinct mock packages so a USB installer reading the frozen
+            # digest with the active filename fails this check.
+            data = latest.encode()
+            active_hash = hashlib.sha256(data).hexdigest()
+            (Path(tmp) / archive).write_bytes(data)
+            (Path(tmp) / (archive + ".sha256")).write_text(f"{active_hash}  {archive}\n")
+            staged = re.sub(r"^readonly latest_sha256=\S+$", f"readonly latest_sha256={active_hash}", text, flags=re.M)
+            (Path(tmp) / "install-n16.sh").write_text(staged)
+            package.__globals__["ROOT"] = Path(tmp)
+            self.assertEqual(package(False)[archive], data)
+            (Path(tmp) / (archive + ".sha256")).write_text(f"{digest}  {archive}\n")
+            with self.assertRaises(ValueError):
+                package(False)
 
     def test_menu(self):
         self.assertEqual(len({row["sha"][:16] for row in models.CATALOG}), 43)
