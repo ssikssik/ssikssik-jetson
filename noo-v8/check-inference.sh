@@ -1,5 +1,5 @@
 #!/bin/bash
-# Read only the prepared Springbok model and its matching Orin engine.
+# Bench an isolated copy of the integrated engine. Never change the active pick.
 set -euo pipefail
 umask 077
 [[ $EUID == 0 && $# == 1 && $1 == --parked ]] || {
@@ -8,13 +8,19 @@ umask 077
 }
 bin=/opt/jetlink/current/bin/jetlink-server
 source_dir=/mnt/data/jetlink
-sha=74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9
+sha=8481d32731445ff8e06e2190c3ceab00dae52e4d57557ca78e0c3c950a768e97
 prefix=${sha:0:16}
 engine=$prefix.trt10.16.2.10.Orin-sm87
-[[ $("$bin" --version) =~ ^0\.10\.4-ssikssik-0\.[78]$ ]]
-systemctl is-active --quiet ssikssik-noo-v8.service
-worker=$(systemctl show -p MainPID --value ssikssik-noo-v8.service)
-[[ $worker =~ ^[1-9][0-9]*$ ]]
+[[ $("$bin" --version) =~ ^0\.10\.4-ssikssik-0\.9(\.[1-9][0-9]{0,5})?$ ]]
+legacy_stopped() {
+  for unit in ssikssik-noo-v8.{service,socket}; do
+    if systemctl is-active --quiet "$unit"; then
+      echo "이전 보조 서비스가 실행 중입니다." >&2
+      return 1
+    fi
+  done
+}
+legacy_stopped
 source "$(dirname -- "$0")/idle-gpu.sh"
 idle_gpu
 work=$(mktemp -d /mnt/data/.noo-v8-test.XXXXXXXX)
@@ -28,6 +34,6 @@ export SSIKSSIK_NOO_V8_PROBE=1 HOME="$work" CUDA_CACHE_PATH="$work/cuda" TMPDIR=
 idle_gpu
 timeout --foreground 165 "$bin" bench --cache "$work" --backend trt --seconds 120 --frame-skip 4 --sha256 "$sha" 2>&1 | tee "$work/report"
 grep -Eq "^model $prefix, 240[01] frames at 20 Hz over 120 s$" "$work/report"
-grep -Fq '4 warmup frames excluded (45 ms total, 20 ms helper)' "$work/report"
-[[ $(systemctl show -p MainPID --value ssikssik-noo-v8.service) == "$worker" ]]
-echo '정차 중 서버와 보조 서비스의 합성 입력 동시 추론을 확인했습니다.'
+grep -Fq 'NOO v8 integrated (+166), synthetic route, 4 warmup frames excluded (45 ms total)' "$work/report"
+legacy_stopped
+echo '정차 중 통합 NOO v8 엔진의 합성 입력 추론을 확인했습니다.'

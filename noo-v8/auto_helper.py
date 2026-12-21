@@ -1,20 +1,22 @@
-"""Install only the pinned NOO helper. Never stop or reconfigure the live JetLink server."""
+"""Prepare a verified Springbok NOO v8 engine without changing the active JetLink model."""
 from __future__ import annotations
 
 import contextlib
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
-import socket
 import stat
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.error
+import urllib.request
 
 
 HERE = Path(__file__).resolve().parent
@@ -24,18 +26,18 @@ BIN = Path('/opt/jetlink/current/bin/jetlink-server')
 UNITS = Path('/etc/systemd/system')
 SERVICE = 'ssikssik-noo-v8.service'
 SOCKET = 'ssikssik-noo-v8.socket'
-FILES = ('prepare.py', 'python310.py', 'artifacts.json', 'noo_worker.py', 'run.sh')
 MARKER = 'verified-version'
-REVISION = 1
-SHA = '74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9'
-CAMERA = dict(url='https://upload.shind0.synology.me/models/carrot-parallax-v35-74830595ed4276e9/big_driving_supercombo.onnx',
-              size=766236295, sha256=SHA)
+REVISION = 2
+RESTORE = 'before-integrated.json'
+RECEIPT = 'verified-files.json'
+SHA = '8481d32731445ff8e06e2190c3ceab00dae52e4d57557ca78e0c3c950a768e97'
+SIZE = 840876396
+SHARE = '3d83fb88b8db4e1a82b6fd1d80670c5d'
+URL = f'https://lunabox.myqnapcloud.com/share.cgi?ssid={SHARE}&fid={SHARE}&open=normal&ep='
 MODEL = f'models/{SHA[:16]}.onnx'
 ENGINE = f'engines/{SHA[:16]}.trt10.16.2.10.Orin-sm87'
-PLANS = {'turn': '08ab0ace378b356ce5be641ebb69d8a49d21daac6ded7f6a01b7378487c95d17',
-         'curb': 'bd124ad673fd65e27f062a288253e376b1b76881077120119097f21ee0711aad'}
+FILES = (MODEL, ENGINE + '.plan', ENGINE + '.json')
 cancelled = False
-
 
 class Deferred(Exception):
   """An operation that can be attempted again at the next parked update."""
@@ -128,195 +130,181 @@ def present(path):
   return path.exists() and secure(path).st_size > 0
 
 
-def same(src, dst):
-  return present(dst) and digest(src) == digest(dst)
+def cache_ready():
+  return all(present(CACHE / name) for name in FILES) and (CACHE / MODEL).stat().st_size == SIZE
 
 
-def camera_ready():
-  return (present(CACHE / MODEL) and (CACHE / MODEL).stat().st_size == CAMERA['size']
-          and all(present(CACHE / (ENGINE + suffix)) for suffix in ('.plan', '.json')))
+def receipt():
+  # A verified plan cannot silently be swapped for a newly built or truncated plan.
+  result = {}
+  for name in FILES:
+    st = secure(CACHE / name)
+    result[name] = [st.st_dev, st.st_ino, st.st_ctime_ns, st.st_size]
+  return result
 
 
-def stage_task(task, dest):
-  # Run network access and package extraction in a cancellable subprocess.
-  import runpy
-  prep = runpy.run_path(str(HERE / 'prepare.py'))
+def download(dest):
+  # The share is a direct HTTPS binary response. Reject HTML, redirects and partial files.
+  class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+      raise ValueError('다운로드 경로 변경')
+
   try:
-    if task == 'camera':
-      prep['fetch'](CAMERA, dest, None)
-    else:
-      prep['prepare'](dest, 'all', None)
+    with urllib.request.build_opener(NoRedirect()).open(URL, timeout=90) as src, dest.open('xb') as out:
+      if src.status != 200 or int(src.headers.get('Content-Length', SIZE)) != SIZE:
+        raise ValueError('통합 모델 크기 불일치')
+      while block := src.read(1 << 20):
+        if out.tell() + len(block) > SIZE:
+          raise ValueError('통합 모델 용량 초과')
+        out.write(block)
+      if out.tell() != SIZE:
+        raise ValueError('통합 모델 다운로드 중단')
   except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
     print(f'젯슨 인터넷 연결을 확인하세요. {type(exc).__name__}', file=sys.stderr)
     sys.exit(75)
 
 
-def stage(task, dest):
+def stage(dest):
   run('/usr/bin/python3', '-I', '-B', '-u', '-c',
-      'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["stage_task"](sys.argv[2],pathlib.Path(sys.argv[3]))',
-      HERE / 'auto_helper.py', task, dest, timeout=600)
+      'import runpy,sys,pathlib; runpy.run_path(sys.argv[1])["download"](pathlib.Path(sys.argv[2]))',
+      HERE / 'auto_helper.py', dest, timeout=600)
 
 
-def ensure_camera(work):
+def ensure_engine(work):
   model = CACHE / MODEL
-  if present(model) and digest(model) != SHA:
-    raise ValueError('기존 Springbok 파일이 다릅니다. 덮어쓰지 않습니다.')
-  if camera_ready():
-    return
-  if not model.exists():
-    model = work / 'springbok.onnx'
-    stage('camera', model)
-  if model != CACHE / MODEL and digest(model) != SHA:
-    raise ValueError('카메라 모델 해시 불일치')
+  if present(model):
+    if digest(model) != SHA:
+      raise ValueError('기존 통합 모델의 해시가 다릅니다. 덮어쓰지 않습니다.')
+  else:
+    model = work / 'springbock_noo_v8.onnx'
+    stage(model)
+    if digest(model) != SHA:
+      raise ValueError('통합 모델 해시 불일치')
   idle()
   cache = work / 'cache'
   cache.mkdir()
   run(BIN, 'build', model, '--frame-skip', '4', '--backend', 'trt', '--cache', cache, timeout=1500)
-  if digest(cache / MODEL) != SHA or not all(present(cache / (ENGINE + s)) for s in ('.plan', '.json')):
-    raise ValueError('Springbok 엔진 생성 실패')
+  if digest(cache / MODEL) != SHA or not all(present(cache / name) for name in FILES[1:]):
+    raise ValueError('통합 엔진 생성 실패')
   # Do not import the temporary pick.json or last-loaded.json into the serving cache.
-  for name in (MODEL, ENGINE + '.plan', ENGINE + '.json'):
+  for name in FILES:
     if name == MODEL and (CACHE / MODEL).exists():
       continue
     (cache / name).replace(CACHE / name)
 
 
-def matches_runtime():
-  # Adopt the original manual service without fetching another copy of the same runtime.
-  return (all(same(HERE / name, ROOT / name) for name in FILES)
-          and all(same(HERE / name, UNITS / name) for name in (SOCKET, SERVICE))
-          and all(present(ROOT / name) for name in ('python/bin/python3.10', 'rt/lib/libnvinfer.so.10'))
-          and all(present(ROOT / f'plans/{key}.plan') and digest(ROOT / f'plans/{key}.plan') == sha
-                  for key, sha in PLANS.items()))
-
-
-def active():
-  return all(system('is-active', '--quiet', name, required=False) for name in (SERVICE, SOCKET))
-
-
-def ready():
-  with socket.socket(socket.AF_UNIX) as sock:
-    sock.settimeout(.5)
-    sock.connect('/run/ssikssik-noo-v8/infer.sock')
-    sock.sendall(b'SSNOOV81')
-    expected = SHA.encode()
-    data = b''
-    deadline = time.monotonic() + 35
-    while len(data) < len(expected):
-      checkpoint()
-      if time.monotonic() >= deadline:
-        raise RuntimeError('보조 서비스 준비 시간 초과')
-      try:
-        block = sock.recv(len(expected) - len(data))
-      except socket.timeout:
-        continue
-      if not block:
-        break
-      data += block
-    if data != expected:
-      raise ValueError('NOO v8 모델 식별자 불일치')
-
-
-def install_unit(src, target):
-  with tempfile.NamedTemporaryFile(dir=UNITS, delete=False) as out:
-    temp = Path(out.name)
+def atomic(name, value):
+  with tempfile.NamedTemporaryFile(dir=ROOT, mode='w', delete=False) as out:
+    tmp = Path(out.name)
     try:
-      out.write(src.read_bytes())
+      json.dump(value, out)
+      out.write('\n')
       out.flush()
-      temp.chmod(0o644)
-      temp.replace(target)
+      os.fsync(out.fileno())
+      tmp.replace(ROOT / name)
     finally:
-      temp.unlink(missing_ok=True)
+      tmp.unlink(missing_ok=True)
 
 
-def activate(work, replace):
-  backup = work / 'old'
-  for name in (SOCKET, SERVICE):
-    if present(UNITS / name):
-      shutil.copyfile(UNITS / name, work / name)
-  idle(retries=3)
-  try:
-    # Keep the service disabled across a power loss until the joint test commits.
-    if (UNITS / SERVICE).exists():
-      system('disable', SERVICE)
-    prior = [name for name in (SOCKET, SERVICE) if (UNITS / name).exists()]
-    if prior:
-      system('stop', *prior)
-    checkpoint()
-    if replace:
-      if ROOT.exists():
-        ROOT.rename(backup)
-      (work / 'new').rename(ROOT)
-      for name in (SOCKET, SERVICE):
-        install_unit(HERE / name, UNITS / name)
-      system('daemon-reload')
-    (ROOT / MARKER).unlink(missing_ok=True)
-    idle()
-    system('start', SERVICE)
-    ready()
-    idle(retries=3)
-    run('/bin/bash', HERE / 'check-inference.sh', '--parked', timeout=190)
-    if not active():
-      raise RuntimeError('보조 서비스가 중단되었습니다.')
-    checkpoint()
+def legacy_state():
+  service = present(UNITS / SERVICE)
+  sock = present(UNITS / SOCKET)
+  if service != sock or (service and not present(ROOT / 'noo_worker.py')):
+    raise ValueError('기존 NOO v8 설치가 불완전합니다.')
+  if not service:
+    return [False, False, False]
+  return [system('is-enabled', '--quiet', SERVICE, required=False),
+          system('is-active', '--quiet', SOCKET, required=False),
+          system('is-active', '--quiet', SERVICE, required=False)]
+
+
+def resume(state):
+  enabled, sock, running = state
+  if enabled:
     system('enable', SERVICE)
-    checkpoint()
-    (work / 'verified').write_text(f'{REVISION}\n')
-    (work / 'verified').replace(ROOT / MARKER)
-    checkpoint()
-  except BaseException:
-    if not replace:
-      (ROOT / MARKER).unlink(missing_ok=True)
-    system('stop', SOCKET, SERVICE, required=False)
-    system('disable', SERVICE, required=False)
-    # Restore the original files but leave the unverified worker stopped.
-    if replace and not (work / 'new').exists():
-      ROOT.rename(work / 'failed')
-    if backup.exists():
-      backup.rename(ROOT)
-    if replace:
-      for name in (SOCKET, SERVICE):
-        if (work / name).exists():
-          install_unit(work / name, UNITS / name)
-        else:
-          (UNITS / name).unlink(missing_ok=True)
-      system('daemon-reload')
-    raise
+  if running:
+    system('start', SERVICE)
+  elif sock:
+    system('start', SOCKET)
+
+
+def restore_legacy():
+  # The parent installer still holds the server lock during an explicit rollback.
+  if not ROOT.exists():
+    return
+  secure(ROOT, directory=True)
+  marker = ROOT / MARKER
+  if present(ROOT / RESTORE):
+    prior = json.loads((ROOT / RESTORE).read_text())
+    if (prior['revision'] not in (0, 1) or len(prior['state']) != 3
+        or not all(isinstance(x, bool) for x in prior['state'])):
+      raise ValueError('이전 설치 기록 오류')
+    resume(prior['state'])
+    if prior['revision'] == 1:
+      atomic(MARKER, 1)
+    else:
+      marker.unlink(missing_ok=True)
+    (ROOT / RESTORE).unlink()
+  elif present(marker) and marker.read_text().strip() == '2':
+    marker.unlink()
+  (ROOT / RECEIPT).unlink(missing_ok=True)
+  if not any(ROOT.iterdir()):
+    ROOT.rmdir()
 
 
 def update():
   for path in (ROOT.parent, UNITS, CACHE.parent, CACHE):
     secure(path, directory=True)
-  for path in (CACHE / 'models', CACHE / 'engines'):
+  for path in (CACHE / 'models', CACHE / 'engines', ROOT):
     path.mkdir(mode=0o755, exist_ok=True)
     secure(path, directory=True)
-  if ROOT.is_symlink() or ROOT.exists():
-    secure(ROOT, directory=True)
-    if any(ROOT.iterdir()) and not any(present(ROOT / name) for name in ('noo_worker.py', 'run.sh')):
-      raise ValueError('기존 설치를 확인할 수 없습니다.')
+  if any(ROOT.iterdir()) and not any(present(ROOT / name) for name in ('noo_worker.py', MARKER, RESTORE, RECEIPT)):
+    raise ValueError('기존 설치를 확인할 수 없습니다.')
   marker = ROOT / MARKER
   version = int(marker.read_text()) if present(marker) else 0
-  if version > REVISION:
-    raise ValueError('최신 보조 서비스를 다운그레이드할 수 없습니다.')
-  reuse = matches_runtime()
-  if (version == REVISION and reuse and camera_ready() and active()
-      and system('is-enabled', '--quiet', SERVICE, required=False)):
+  if version not in (0, 1, REVISION):
+    raise ValueError('지원하지 않는 NOO v8 설치 버전')
+  state = legacy_state()
+  verified = (version == REVISION and cache_ready() and present(ROOT / RECEIPT)
+              and json.loads((ROOT / RECEIPT).read_text()) == receipt())
+  if verified and not any(state):
     return
-  if shutil.disk_usage(ROOT.parent).free < 3 << 30 or shutil.disk_usage(CACHE).free < (3 if camera_ready() else 12) << 30:
+  if not verified and shutil.disk_usage(CACHE).free < 12 << 30:
     raise Deferred('젯슨 저장 공간 부족')
   idle(retries=10)
-  with tempfile.TemporaryDirectory(dir=CACHE, prefix='.noo-camera-') as directory:
-    ensure_camera(Path(directory))
-  with tempfile.TemporaryDirectory(dir=ROOT.parent, prefix='.noo-helper-') as directory:
-    work = Path(directory)
-    if not reuse:
-      new = work / 'new'
-      new.mkdir(mode=0o755)
-      for name in FILES:
-        shutil.copyfile(HERE / name, new / name)
-      (new / 'run.sh').chmod(0o755)
-      stage('helper', new)
-    activate(work, not reuse)
+  if not present(ROOT / RESTORE):
+    atomic(RESTORE, {'revision': 1 if version == 1 else 0, 'state': state})
+  try:
+    if any(state):
+      system('stop', SOCKET, SERVICE)
+    checkpoint()
+    if not verified:
+      # Never serve a replaced engine under an earlier verification.
+      if version == REVISION:
+        marker.unlink()
+      with tempfile.TemporaryDirectory(dir=CACHE, prefix='.noo-integrated-') as directory:
+        ensure_engine(Path(directory))
+      before = receipt()
+      run('/bin/bash', HERE / 'check-inference.sh', '--parked', timeout=190)
+      if receipt() != before:
+        raise ValueError('검사 중 통합 모델이 변경되었습니다.')
+      atomic(RECEIPT, before)
+    checkpoint()
+    if state[0]:
+      system('disable', SERVICE)
+    if any(legacy_state()):
+      raise RuntimeError('이전 보조 서비스를 중지하지 못했습니다.')
+    checkpoint()
+    atomic(MARKER, REVISION)
+    checkpoint()
+  except BaseException:
+    if not verified:
+      if version == 1:
+        atomic(MARKER, 1)
+      else:
+        marker.unlink(missing_ok=True)
+    resume(state)
+    raise
 
 
 def acquire(lock, timeout):
@@ -336,12 +324,14 @@ def acquire(lock, timeout):
 
 def check_server():
   if (BIN.resolve(strict=True).parent / 'noo-v8' != HERE or
-      subprocess.check_output([BIN, '--version'], timeout=4).strip() != b'0.10.4-ssikssik-0.8'):
+      not re.fullmatch(rb'0\.10\.4-ssikssik-0\.9(?:\.[1-9][0-9]{0,5})?',
+                           subprocess.check_output([BIN, '--version'], timeout=4).strip())):
     raise Deferred('설치 중 JetLink 서버 변경')
 
 
 def main():
-  if os.geteuid() or sys.argv[1:] != ['--parked']:
+  rollback = sys.argv[1:] == ['--parked', '--restore-legacy']
+  if os.geteuid() or (not rollback and sys.argv[1:] != ['--parked']):
     raise ValueError('관리자 권한 및 주차 확인이 필요합니다.')
   os.umask(0o022)
   signal.signal(signal.SIGTERM, cancel)
@@ -349,6 +339,15 @@ def main():
   if (os.uname().machine != 'aarch64' or not Path('/etc/nv_tegra_release').read_text().startswith('# R39 (release), REVISION: 2.1,')
       or not subprocess.check_output(['dpkg-query', '-W', '-f=${Version}', 'libnvinfer10'], timeout=4).startswith(b'10.16.2.10-')):
     raise ValueError('지원하지 않는 JetLink 플랫폼입니다.')
+  if rollback:
+    # Only the offline server installer invokes this after switching back to 0.8.
+    if (not os.path.samestat(os.fstat(9), os.stat('/run/lock/ssikssik-n16-install.lock'))
+        or subprocess.check_output([BIN, '--version'], timeout=4).strip() != b'0.10.4-ssikssik-0.8'):
+      raise ValueError('기존 서버 복원 상태를 확인할 수 없습니다.')
+    with open('/run/ssikssik-noo-v8.lock', 'a') as helper:
+      acquire(helper, timeout=0)
+      restore_legacy()
+    return
   with open('/run/lock/ssikssik-n16-install.lock', 'a') as server, open('/run/ssikssik-noo-v8.lock', 'a') as helper:
     acquire(server, timeout=30)
     acquire(helper, timeout=0)

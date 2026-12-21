@@ -14,6 +14,8 @@ if [[ $# == 2 && $2 == --disable ]]; then
   systemctl stop "$unit.socket" "$unit.service"
   exit 0
 fi
+[[ $(/opt/jetlink/current/bin/jetlink-server --version) =~ ^0\.10\.4-ssikssik-0\.[78]$ ]] ||
+  die '이전 서버 0.7 또는 0.8 전용입니다. 0.9부터 통합 모델을 사용하세요.'
 args=()
 if [[ $# == 3 && $2 == --cache && -d $3 ]]; then
   args=(--cache "$(cd -- "$3" && pwd -P)")
