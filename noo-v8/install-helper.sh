@@ -7,6 +7,8 @@ unit=ssikssik-noo-v8
 units=/etc/systemd/system
 die() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $EUID == 0 && ${1:-} == --parked ]] || die 'P단 정차와 시동 꺼짐을 확인하고 sudo로 --parked 옵션을 지정하세요.'
+exec 8>/run/ssikssik-noo-v8.lock
+flock -n 8 || die "이미 설치 중입니다."
 if [[ $# == 2 && $2 == --disable ]]; then
   systemctl disable "$unit.service"
   systemctl stop "$unit.socket" "$unit.service"
@@ -35,6 +37,7 @@ idle_gpu
 install -d -o root -g root -m 755 "$root"
 exec 9>"$root/.install.lock"
 flock -n 9 || die '이미 설치 중입니다.'
+rm -f -- "$root/verified-version"
 install -m 644 prepare.py python310.py artifacts.json noo_worker.py "$root/"
 install -m 755 run.sh "$root/"
 /usr/bin/python3 -I "$root/prepare.py" --all "${args[@]}"
