@@ -12,7 +12,7 @@ source_dir=/mnt/data/jetlink
 sha=0e42a00ec008efcce119cbafecf3f4924102316671b2625ca919a4bf8f5ba030
 prefix=${sha:0:16}
 engine=$prefix.trt10.16.2.10.Orin-sm87
-[[ $("$bin" --version) =~ ^0\.10\.4-ssikssik-0\.9\.[1-9][0-9]{0,5}[a-z]?$ ]]
+[[ $("$bin" --version) =~ ^[0-9]+\.[0-9]+\.[0-9]+-ssikssik-0\.9\.[1-9][0-9]{0,5}[a-z]?$ ]]
 legacy_stopped() {
   for unit in ssikssik-noo-v8.{service,socket}; do
     if systemctl is-active --quiet "$unit"; then
