@@ -11,12 +11,12 @@ N16_4_BRIDGE
 # Frozen target for the n16.5 and 0.5 to 0.8 receivers. They only parse integer revisions.
 readonly version=0.10.4-ssikssik-0.9
 readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
-# Numeric release retained for 0.9 and 0.9.1 receivers. Ignore inherited metadata.
+# Numeric release retained for pre-0.9.3 receivers. Ignore inherited metadata.
 unset letter_version letter_sha256
-readonly letter_version=0.10.4-ssikssik-0.9.2a
-readonly letter_sha256=685ca8b33d2d52fb2879def2af652532e7260f0cc0012b3dc304b60e3398854d
-readonly latest_version=0.10.4-ssikssik-0.9.2
-readonly latest_sha256=4fdd7f0e44fcc4a669f74bfd8c52d3b34ae7442107533ef87a04d4099ad14e0c
+readonly letter_version=0.11.2-ssikssik-0.9.3a
+readonly letter_sha256=c24be39a4449f4894a06f06a4efeb3f8292cda4d27a3a39bcb9ef2ae0766b33c
+readonly latest_version=0.10.4-ssikssik-0.9.3
+readonly latest_sha256=2991bd216a1ebb72678f58305d99fe5bb55526ab6bbfe43734b359473c47ccbe
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
@@ -36,7 +36,7 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 # Minor, optional patch, then one optional ASCII letter. Keep 0.9.2z below 0.9.3.
 version_rank() {
   local LC_ALL=C letter=0
-  [[ $1 =~ ^0\.10\.4-ssikssik-0\.([1-9][0-9]{0,5})(\.([1-9][0-9]{0,5})([a-z]?))?$ ]] || return 1
+  [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+-ssikssik-0\.([1-9][0-9]{0,5})(\.([1-9][0-9]{0,5})([a-z]?))?$ ]] || return 1
   if [[ -n ${BASH_REMATCH[4]:-} ]]; then printf -v letter '%d' "'${BASH_REMATCH[4]}"; fi
   printf '%d\n' "$(( (BASH_REMATCH[1] * 1000000 + ${BASH_REMATCH[3]:-0}) * 128 + letter ))"
 }
@@ -367,7 +367,7 @@ active=
 if [[ -f $root/current/VERSION ]]; then active=$(<"$root/current/VERSION"); fi
 if (( rollback_noo )); then
   [[ $active == "$release_version" ]] || die '현재 배포 버전에서만 이전 서버로 복원할 수 있습니다.'
-elif [[ $active == 0.10.4-ssikssik-0.* ]]; then
+elif [[ $active =~ ^[0-9]+\.[0-9]+\.[0-9]+-ssikssik-0\. ]]; then
   target_revision=$(version_rank "$release_version") && revision=$(version_rank "$active") ||
     die '서버 버전 형식을 확인할 수 없습니다.'
   (( revision <= target_revision )) || die '설치된 서버가 더 최신입니다. 기존 서버를 유지합니다.'
