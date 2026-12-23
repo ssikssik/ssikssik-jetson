@@ -1,9 +1,14 @@
 """Exercise fresh, legacy, damaged, interrupted and already verified helper paths offline."""
+import contextlib
 import fcntl
 import hashlib
+import http.server
+import io
+import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -26,6 +31,7 @@ class Helper(unittest.TestCase):
     for folder in (self.src, self.units, self.cache):
       folder.mkdir()
     self.cam = b'camera'
+    self.fail_build = False
     self.run = Mock(side_effect=self.execute)
     self.stage = Mock(side_effect=lambda dest: dest.write_bytes(self.cam))
     self.state = [False, False, False]
@@ -63,7 +69,7 @@ class Helper(unittest.TestCase):
     self.state[:] = [True, True, True]
     self.marker.write_text('1\n')
 
-  def execute(self, *cmd, timeout, env=None):
+  def execute(self, *cmd, timeout, env=None, stderr=None, watch=None):
     self.assertFalse(any(self.state[1:]))
     if cmd[0] == a.BIN:
       self.assertEqual(env['MALLOC_ARENA_MAX'], '2')
@@ -76,6 +82,11 @@ class Helper(unittest.TestCase):
       for suffix in ('.plan', '.json'):
         (path / (a.ENGINE + suffix)).write_bytes(b'plan')
       (path / 'pick.json').write_bytes(b'changed')
+      if self.fail_build:
+        raise a.Deferred('stopped')
+      stderr.write(b'12:00:00 INFO build     42.0%  Optimizing\n12:00:01 INFO load     100.0%  loaded\n')
+      stderr.flush()
+      watch()
     else:
       self.assertIsNone(env)
       self.assertEqual(cmd, ('/bin/bash', self.src / 'check-inference.sh', '--parked'))
@@ -126,6 +137,50 @@ class Helper(unittest.TestCase):
     self.assertEqual((self.cache / a.FILES[1]).read_bytes(), b'plan')
     self.stage.assert_called_once()
     self.assertEqual(self.test.call_count, 2)
+
+  def test_interrupted_build_keeps_verified_download(self):
+    self.fail_build = True
+    with self.assertRaises(a.Deferred):
+      a.update()
+    self.assertFalse(self.marker.exists())
+    self.assertFalse((self.cache / a.PARTIAL).exists())
+    self.assertEqual((self.cache / a.MODEL).read_bytes(), self.cam)
+    self.fail_build = False
+    a.update()
+    self.stage.assert_called_once()
+    self.assertEqual(self.marker.read_text(), '3\n')
+
+  def test_interrupted_download_is_kept_and_corrupt_one_is_removed(self):
+    def interrupted(dest):
+      dest.write_bytes(b'cam')
+      raise a.Deferred('offline')
+    self.stage.side_effect = interrupted
+    with self.assertRaises(a.Deferred):
+      a.update()
+    self.assertEqual((self.cache / a.PARTIAL).read_bytes(), b'cam')
+    self.stage.side_effect = lambda dest: dest.write_bytes(b'corrupt')
+    with self.assertRaises(ValueError):
+      a.update()
+    self.assertFalse((self.cache / a.PARTIAL).exists())
+    (self.cache / a.PARTIAL).symlink_to(self.src / 'other')
+    self.stage.reset_mock()
+    with self.assertRaises(ValueError):
+      a.update()
+    self.stage.assert_not_called()
+
+  def test_reports_progress_and_survives_a_closed_reader(self):
+    rd, wr = os.pipe()
+    with patch.multiple(a, progress_fd=wr, reported=None):
+      a.update()
+    os.close(wr)
+    with os.fdopen(rd) as stream:
+      lines = stream.read().splitlines()
+    self.assertEqual(lines, ['download 0', 'build 0', 'build 420', 'check 0'])
+    rd, wr = os.pipe()
+    os.close(rd)
+    with patch.multiple(a, progress_fd=wr, reported=None):
+      a.progress('build', .5)
+    os.close(wr)
 
   def test_hash_validation_before_build(self):
     self.stage.side_effect = lambda dest: dest.write_bytes(b'corrupt')
@@ -209,6 +264,65 @@ class Helper(unittest.TestCase):
     self.system.assert_not_called()
 
 
+class Download(unittest.TestCase):
+  body = bytes(range(256)) * 8
+
+  def fetch(self, have=b'', ranges=True, cut=(), status=None):
+    requests = []
+    cuts = list(cut)
+    body = self.body
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+      def do_GET(self):
+        wanted = self.headers.get('Range')
+        requests.append(wanted)
+        start = int(wanted[6:-1]) if wanted and ranges else 0
+        self.send_response(status or (206 if start else 200))
+        if start:
+          self.send_header('Content-Range', f'bytes {start}-{len(body) - 1}/{len(body)}')
+        self.send_header('Content-Length', str(len(body) - start))
+        self.end_headers()
+        self.wfile.write(body[start:cuts.pop(0) if cuts else None])
+
+      def log_message(self, *args):
+        pass
+
+    server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .01})
+    thread.start()
+    try:
+      with tempfile.TemporaryDirectory() as tmp:
+        dest = Path(tmp) / 'model'
+        if have:
+          dest.write_bytes(have)
+        with patch.multiple(a, URL=f'http://127.0.0.1:{server.server_port}/', SIZE=len(body)), \
+            patch.object(a.time, 'sleep'), contextlib.redirect_stderr(io.StringIO()):
+          try:
+            a.download(dest)
+          except SystemExit as exc:
+            return exc.code, requests
+        return dest.read_bytes(), requests
+    finally:
+      server.shutdown()
+      thread.join()
+      server.server_close()
+
+  def test_whole_file(self):
+    self.assertEqual(self.fetch(), (self.body, [None]))
+    self.assertEqual(self.fetch(have=self.body), (self.body, []))
+    self.assertEqual(self.fetch(have=self.body + b'x'), (self.body, [None]))
+
+  def test_continues_after_disconnect_and_previous_attempt(self):
+    self.assertEqual(self.fetch(cut=[100, 700]), (self.body, [None, 'bytes=100-', 'bytes=700-']))
+    self.assertEqual(self.fetch(have=self.body[:300]), (self.body, ['bytes=300-']))
+
+  def test_server_without_ranges_restarts(self):
+    self.assertEqual(self.fetch(have=b'old', ranges=False), (self.body, ['bytes=3-']))
+
+  def test_gives_up_without_progress(self):
+    self.assertEqual(self.fetch(status=503), (75, [None] * 5))
+
+
 class ServerHandoff(unittest.TestCase):
   def test_accepts_lease_during_server_health_check(self):
     with tempfile.TemporaryDirectory() as tmp:
@@ -280,6 +394,15 @@ class Cancellation(unittest.TestCase):
         a.run('/bin/bash', '-c', 'sleep 1; touch "$1"', 'test', marker, timeout=.1)
       subprocess.run(['sleep', '1'], check=True)
       self.assertFalse(marker.exists())
+
+  def test_watches_a_running_builder(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / 'log'
+      with path.open('xb') as out, path.open('rb') as log, patch.object(a, 'progress') as progress:
+        # A line split across two reads must still be understood.
+        a.run('/bin/bash', '-c', 'printf "INFO build      1" >&2; sleep .5; echo "2.0%  Graph" >&2; sleep .5',
+              timeout=5, stderr=out, watch=a.build_watch(log))
+      progress.assert_called_once_with('build', .12)
 
   def test_cli_denies_without_parked_lease(self):
     result = subprocess.run(['/bin/bash', a.HERE / 'auto-helper.sh'], capture_output=True)
