@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 umask 077
-[[ $EUID == 0 && $# == 1 && $1 == --parked ]] || {
+[[ $EUID == 0 && ( $# == 1 || $# == 2 ) && $1 == --parked ]] || {
   echo 'P단 정차와 시동 꺼짐을 확인하고 sudo로 --parked 옵션을 지정하세요.' >&2
   exit 1
 }
@@ -11,7 +11,9 @@ bin=/opt/jetlink/current/bin/jetlink-server
 source_dir=/mnt/data/jetlink
 sha=0e42a00ec008efcce119cbafecf3f4924102316671b2625ca919a4bf8f5ba030
 prefix=${sha:0:16}
-engine=$prefix.trt10.16.2.10.Orin-sm87
+runtime=${2:-10.16.2.10}
+[[ $runtime == 10.16.2.10 || $runtime == 11.4.1.31 ]]
+engine=$prefix.trt$runtime.Orin-sm87
 [[ $("$bin" --version) =~ ^[0-9]+\.[0-9]+\.[0-9]+-ssikssik-0\.9\.[1-9][0-9]{0,5}[a-z]?$ ]]
 legacy_stopped() {
   for unit in ssikssik-noo-v8.{service,socket}; do

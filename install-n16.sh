@@ -14,11 +14,14 @@ readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
 # Keep latest_version on the 0.10.4-ssikssik-0.* prefix so older receivers (<=0.9.3)
 # always pass TLS verification and install the 0.9.4 bridge without failing.
 # 0.9.4+ receivers and fresh SSH installs read next_prefix_*.
-unset letter_version letter_sha256 next_prefix_version next_prefix_sha256
+unset letter_version letter_sha256 next_prefix_version next_prefix_sha256 trt11_version trt11_sha256
 readonly next_prefix_version=0.11.2-ssikssik-0.9.4c
 readonly next_prefix_sha256=0038d88eff654d35df5200a21c081124f95b3be9dd6cb2425a48f9b6d3c94387
 readonly latest_version=0.10.4-ssikssik-0.9.4
 readonly latest_sha256=544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c827f45c
+# JetPack 7.2.2 has its own server and update channel.
+readonly trt11_version=0.11.2-ssikssik-0.9.4d
+readonly trt11_sha256=0000000000000000000000000000000000000000000000000000000000000000
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
@@ -91,8 +94,23 @@ fi
 [[ ${1:-} == --parked && $# == 1 ]] || die '정차 상태에서 --parked 옵션을 사용하세요. 설치 중 젯링크가 잠시 중단됩니다.'
 [[ $EUID == 0 ]] || die 'sudo로 실행하세요.'
 [[ $(uname -m) == aarch64 ]] || die 'Jetson ARM64에서 실행하세요.'
-grep -q '^# R39 (release), REVISION: 2\.1,' /etc/nv_tegra_release ||
-  die 'JetPack 7.2.1 / Jetson Linux R39.2.1이 필요합니다.'
+l4t=$(dpkg-query -W -f='${Version}' nvidia-l4t-core 2>/dev/null || true)
+if [[ $l4t == 39.2.2-* ]]; then
+  (( rollback_noo == 0 )) || die 'TensorRT 10용 서버는 JetPack 7.2.2에서 복원할 수 없습니다.'
+  if (( power_only == 0 )); then
+    version_rank "$trt11_version" >/dev/null || die 'TensorRT 11 서버 버전 형식이 잘못되었습니다.'
+    [[ $trt11_sha256 =~ ^[0-9a-f]{64}$ && $trt11_sha256 =~ [1-9a-f] ]] ||
+      die 'TensorRT 11 서버 체크섬을 확인하세요.'
+  fi
+  release_version=$trt11_version
+  target_version=$trt11_version
+  expected_hash=$trt11_sha256
+  archive="jetlink-server-$target_version-linux-aarch64-trt11.tar.gz"
+  url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$release_version"
+elif [[ $l4t != 39.2.1-* ]] &&
+    ! grep -q '^# R39 (release), REVISION: 2\.1,' /etc/nv_tegra_release; then
+  die 'JetPack 7.2.1 또는 7.2.2가 필요합니다.'
+fi
 
 # Some carrier boards combine carrier and module IDs in one compatible string.
 model=

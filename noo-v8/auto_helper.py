@@ -35,7 +35,9 @@ SIZE = 840876760
 SHARE = '33d2f48cb5ba46248013b81e15423954'
 URL = f'https://lunabox.myqnapcloud.com/share.cgi?ssid={SHARE}&fid={SHARE}&open=normal&ep='
 MODEL = f'models/{SHA[:16]}.onnx'
-ENGINE = f'engines/{SHA[:16]}.trt10.16.2.10.Orin-sm87'
+TRT10 = '10.16.2.10'
+TRT11 = '11.4.1.31'
+ENGINE = f'engines/{SHA[:16]}.trt{TRT10}.Orin-sm87'
 FILES = (MODEL, ENGINE + '.plan', ENGINE + '.json')
 PARTIAL = f'.noo-v8-{SHA[:16]}.part'
 PROGRESS_FD = 'SSIKSSIK_NOO_PROGRESS_FD'
@@ -148,14 +150,14 @@ def present(path):
   return path.exists() and secure(path).st_size > 0
 
 
-def cache_ready():
-  return all(present(CACHE / name) for name in FILES) and (CACHE / MODEL).stat().st_size == SIZE
+def cache_ready(files):
+  return all(present(CACHE / name) for name in files) and (CACHE / MODEL).stat().st_size == SIZE
 
 
-def receipt():
+def receipt(files):
   # A verified plan cannot silently be swapped for a newly built or truncated plan.
   result = {}
-  for name in FILES:
+  for name in files:
     st = secure(CACHE / name)
     result[name] = [st.st_dev, st.st_ino, st.st_ctime_ns, st.st_size]
   return result
@@ -238,7 +240,7 @@ def build_watch(log):
   return watch
 
 
-def ensure_engine(work):
+def ensure_engine(work, files=FILES):
   model = CACHE / MODEL
   if present(model):
     if digest(model) != SHA:
@@ -267,10 +269,10 @@ def ensure_engine(work):
           stderr=out, watch=watch)
     finally:
       watch()
-  if digest(cache / MODEL) != SHA or not all(present(cache / name) for name in FILES[1:]):
+  if digest(cache / MODEL) != SHA or not all(present(cache / name) for name in files[1:]):
     raise ValueError('통합 엔진 생성 실패')
   # Do not import the temporary pick.json or last-loaded.json into the serving cache.
-  for name in FILES[1:]:
+  for name in files[1:]:
     (cache / name).replace(CACHE / name)
 
 
@@ -334,21 +336,25 @@ def restore_legacy():
     ROOT.rmdir()
 
 
-def update():
+def update(runtime=TRT10):
+  engine = f'engines/{SHA[:16]}.trt{runtime}.Orin-sm87'
+  files = (MODEL, engine + '.plan', engine + '.json') if runtime == TRT11 else FILES
+  marker_name = MARKER + '-trt11' if runtime == TRT11 else MARKER
+  receipt_name = 'verified-files-trt11.json' if runtime == TRT11 else RECEIPT
   for path in (ROOT.parent, UNITS, CACHE.parent, CACHE):
     secure(path, directory=True)
   for path in (CACHE / 'models', CACHE / 'engines', ROOT):
     path.mkdir(mode=0o755, exist_ok=True)
     secure(path, directory=True)
-  if any(ROOT.iterdir()) and not any(present(ROOT / name) for name in ('noo_worker.py', MARKER, RESTORE, RECEIPT)):
+  if any(ROOT.iterdir()) and not any(present(ROOT / name) for name in ('noo_worker.py', MARKER, RESTORE, RECEIPT, marker_name, receipt_name)):
     raise ValueError('기존 설치를 확인할 수 없습니다.')
-  marker = ROOT / MARKER
+  marker = ROOT / marker_name
   version = int(marker.read_text()) if present(marker) else 0
   if version not in (0, 1, 2, REVISION):
     raise ValueError('지원하지 않는 NOO v8 설치 버전')
   state = legacy_state()
-  verified = (version == REVISION and cache_ready() and present(ROOT / RECEIPT)
-              and json.loads((ROOT / RECEIPT).read_text()) == receipt())
+  verified = (version == REVISION and cache_ready(files) and present(ROOT / receipt_name)
+              and json.loads((ROOT / receipt_name).read_text()) == receipt(files))
   if verified and not any(state):
     return
   if not verified and shutil.disk_usage(CACHE).free < 12 << 30:
@@ -365,29 +371,32 @@ def update():
       if version == REVISION:
         marker.unlink()
       with tempfile.TemporaryDirectory(dir=CACHE, prefix='.noo-integrated-') as directory:
-        ensure_engine(Path(directory))
-      before = receipt()
+        ensure_engine(Path(directory), files)
+      before = receipt(files)
       started = time.monotonic()
       progress('check', 0)
       # The bench has a fixed length, so elapsed time is its progress.
-      run('/bin/bash', HERE / 'check-inference.sh', '--parked', timeout=190,
+      probe = ('/bin/bash', HERE / 'check-inference.sh', '--parked')
+      if runtime == TRT11:
+        probe += (runtime,)
+      run(*probe, timeout=190,
           watch=lambda: progress('check', min(.99, (time.monotonic() - started) / CHECK_SECONDS)))
-      if receipt() != before:
+      if receipt(files) != before:
         raise ValueError('검사 중 통합 모델이 변경되었습니다.')
-      atomic(RECEIPT, before)
+      atomic(receipt_name, before)
     checkpoint()
     if state[0]:
       system('disable', SERVICE)
     if any(legacy_state()):
       raise RuntimeError('이전 보조 서비스를 중지하지 못했습니다.')
     checkpoint()
-    atomic(MARKER, REVISION)
+    atomic(marker_name, REVISION)
     checkpoint()
   except BaseException:
     if not verified:
       # The 0.9 engine and model have distinct names and remain valid on failure.
       if version in (1, 2):
-        atomic(MARKER, version)
+        atomic(marker_name, version)
       else:
         marker.unlink(missing_ok=True)
     resume(state)
@@ -416,6 +425,18 @@ def check_server():
     raise Deferred('설치 중 JetLink 서버 변경')
 
 
+def installed_runtime():
+  def package(name):
+    return subprocess.check_output(['dpkg-query', '-W', '-f=${Version}', name], timeout=4).decode().strip()
+
+  l4t = package('nvidia-l4t-core')
+  if l4t.startswith('39.2.2-') and package('libnvinfer11').startswith(TRT11 + '-'):
+    return TRT11
+  if l4t.startswith('39.2.1-') and package('libnvinfer10').startswith(TRT10 + '-'):
+    return TRT10
+  raise ValueError('지원하지 않는 JetLink 플랫폼입니다.')
+
+
 def main():
   rollback = sys.argv[1:] == ['--parked', '--restore-legacy']
   if os.geteuid() or (not rollback and sys.argv[1:] != ['--parked']):
@@ -426,10 +447,11 @@ def main():
     progress_fd = int(value)
   signal.signal(signal.SIGTERM, cancel)
   signal.signal(signal.SIGINT, cancel)
-  if (os.uname().machine != 'aarch64' or not Path('/etc/nv_tegra_release').read_text().startswith('# R39 (release), REVISION: 2.1,')
-      or not subprocess.check_output(['dpkg-query', '-W', '-f=${Version}', 'libnvinfer10'], timeout=4).startswith(b'10.16.2.10-')):
+  if os.uname().machine != 'aarch64':
     raise ValueError('지원하지 않는 JetLink 플랫폼입니다.')
   if rollback:
+    if installed_runtime() != TRT10:
+      raise ValueError('TensorRT 10에서만 이전 서버를 복원할 수 있습니다.')
     # Only the offline server installer invokes this after switching back to 0.8.
     if (not os.path.samestat(os.fstat(9), os.stat('/run/lock/ssikssik-n16-install.lock'))
         or subprocess.check_output([BIN, '--version'], timeout=4).strip() != b'0.10.4-ssikssik-0.8'):
@@ -443,7 +465,7 @@ def main():
     acquire(helper, timeout=0)
     check_server()
     checkpoint()
-    update()
+    update(installed_runtime())
 
 
 if __name__ == '__main__':
