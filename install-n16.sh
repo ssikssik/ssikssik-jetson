@@ -11,10 +11,9 @@ N16_4_BRIDGE
 # Frozen target for the n16.5 and 0.5 to 0.8 receivers. They only parse integer revisions.
 readonly version=0.10.4-ssikssik-0.9
 readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
-# Numeric release retained for pre-0.9.3 receivers. Ignore inherited metadata.
+# Keep 0.9.3 as latest_version so pre-0.9.3 receivers (which only accept 0.10.4-ssikssik-0.*)
+# can verify and install the prefix-generalizing bridge before moving to 0.11.2-ssikssik-0.9.3a.
 unset letter_version letter_sha256
-readonly letter_version=0.11.2-ssikssik-0.9.3a
-readonly letter_sha256=c24be39a4449f4894a06f06a4efeb3f8292cda4d27a3a39bcb9ef2ae0766b33c
 readonly latest_version=0.10.4-ssikssik-0.9.3
 readonly latest_sha256=2991bd216a1ebb72678f58305d99fe5bb55526ab6bbfe43734b359473c47ccbe
 # Only an explicit offline rollback can select the previous server.
