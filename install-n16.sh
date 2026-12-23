@@ -21,7 +21,7 @@ readonly latest_version=0.10.4-ssikssik-0.9.4
 readonly latest_sha256=544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c827f45c
 # JetPack 7.2.2 has its own server and update channel.
 readonly trt11_version=0.11.2-ssikssik-0.9.4d
-readonly trt11_sha256=0000000000000000000000000000000000000000000000000000000000000000
+readonly trt11_sha256=f92f60289fb79fb18ddee1b4250f6f1234423a23c9fa3ff0d4042942bffb6e43
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823

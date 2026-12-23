@@ -1,10 +1,16 @@
 # 기존 사용자의 Jetlink 서버 업데이트
 
-**현재 정식 서버는 0.9.4c**입니다. 전체 버전은 [0.11.2-ssikssik-0.9.4c](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.11.2-ssikssik-0.9.4c)이며, 최신 ssikssik-pilot의 main과 ssikssik-rust가 같은 버전을 자동 업데이트 대상으로 사용합니다. 구형 수신기에는 중간 버전을 먼저 보낸 뒤 최종 버전을 설치합니다.
+**JetPack 7.2.1의 정식 서버는 0.9.4c**입니다. 전체 버전은 [0.11.2-ssikssik-0.9.4c](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.11.2-ssikssik-0.9.4c)이며, 최신 ssikssik-pilot의 main과 ssikssik-rust가 같은 버전을 자동 업데이트 대상으로 사용합니다. 구형 수신기에는 중간 버전을 먼저 보낸 뒤 최종 버전을 설치합니다.
 
 기존과 동일하게 페어링된 EV4의 [USB 주차 절전](usb-sc7/README.md)을 지원합니다. 기존 USB 방식으로 설정한 젯슨은 서버를 업데이트해도 페어링과 절전 서비스를 유지합니다. 새 기기는 별도 설정이 필요합니다. 일반 업데이트만으로는 자동 절전이 켜지지 않으며 부팅 설정도 바뀌지 않습니다. 절전 및 문 열림 복귀는 와이파이 없이 동작합니다. 업데이트 파일을 받을 때는 콤마에 인터넷 연결이 필요합니다.
 
 **이미 ssikssik 서버를 쓰고 있다면 젯슨 SSD를 초기화하거나 JetPack을 다시 설치할 필요가 없습니다.** 기존 설정과 모델은 유지하며 호환되는 TensorRT 엔진은 그대로 사용합니다.
+
+## JetPack 7.2.2에서 처음 사용하기
+
+JetPack 7.2.2(L4T 39.2.2)와 NVIDIA TensorRT 11.4.1.31을 설치한 젯슨은 [0.9.4d 서버](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.11.2-ssikssik-0.9.4d)를 사용합니다. 정차 상태에서 [젯슨 터미널 설치](README.md#jetson-터미널에서-서버만-직접-설치)를 한 번 실행하세요. 이후 호환되는 새 서버가 나오면 최신 콤마가 TensorRT 11용 번들을 USB로 보냅니다. JetPack 운영체제는 NVIDIA 또는 보드 제조사 절차로 설치합니다.
+
+NOO v8을 켜면 TensorRT 11용 엔진을 새로 만들고 추론 검사를 진행합니다. 자세한 조건은 [NOO v8 안내](noo-v8/README.md)를 확인하세요.
 
 ## 내 버전에서 할 일
 

@@ -2,6 +2,7 @@
 import contextlib
 import fcntl
 import hashlib
+import json
 import http.server
 import io
 import os
@@ -264,6 +265,35 @@ class Helper(unittest.TestCase):
     self.system.assert_not_called()
 
 
+  def test_trt11_uses_separate_engine_and_verification(self):
+    a.ROOT.mkdir()
+    self.marker.write_text('3\n')
+    files = (a.MODEL, f'engines/{a.SHA[:16]}.trt{a.TRT11}.Orin-sm87.plan',
+             f'engines/{a.SHA[:16]}.trt{a.TRT11}.Orin-sm87.json')
+
+    def build(work, selected):
+      self.assertEqual(selected, files)
+      for name in files:
+        (a.CACHE / name).write_bytes(self.cam)
+
+    with patch.object(a, 'ensure_engine', side_effect=build) as engine, patch.object(a, 'run') as bench:
+      a.update(a.TRT11)
+      a.update(a.TRT11)
+      engine.assert_called_once()
+      self.assertEqual(bench.call_args.args[-1], a.TRT11)
+    self.assertEqual(self.marker.read_text(), '3\n')
+    self.assertEqual((a.ROOT / 'verified-version-trt11').read_text(), '3\n')
+    self.assertEqual(set(json.loads((a.ROOT / 'verified-files-trt11.json').read_text())), set(files))
+    self.assertFalse((a.ROOT / a.RECEIPT).exists())
+
+  def test_jetpack_722_requires_matching_tensor_rt_package(self):
+    with patch.object(a.subprocess, 'check_output', side_effect=[b'39.2.2-build', b'11.4.1.31-1+cuda13.4']) as query:
+      self.assertEqual(a.installed_runtime(), a.TRT11)
+      self.assertEqual(query.call_args.args[0][-1], 'libnvinfer11')
+    with patch.object(a.subprocess, 'check_output', side_effect=[b'39.2.2-build', b'11.4.1.30-1']), self.assertRaises(ValueError):
+      a.installed_runtime()
+
+
 class Download(unittest.TestCase):
   body = bytes(range(256)) * 8
 
@@ -342,34 +372,6 @@ class ServerHandoff(unittest.TestCase):
         patch.object(a.time, 'sleep', side_effect=a.cancel) as sleep, self.assertRaises(a.Deferred):
       a.acquire(None, timeout=30)
     sleep.assert_called_once_with(.2)
-
-  def test_trt11_uses_separate_engine_and_verification(self):
-    a.ROOT.mkdir()
-    self.marker.write_text('3\n')
-    files = (a.MODEL, f'engines/{a.SHA[:16]}.trt{a.TRT11}.Orin-sm87.plan',
-             f'engines/{a.SHA[:16]}.trt{a.TRT11}.Orin-sm87.json')
-
-    def build(work, selected):
-      self.assertEqual(selected, files)
-      for name in files:
-        (a.CACHE / name).write_bytes(self.cam)
-
-    with patch.object(a, 'ensure_engine', side_effect=build) as engine, patch.object(a, 'run') as bench:
-      a.update(a.TRT11)
-      a.update(a.TRT11)
-      engine.assert_called_once()
-      self.assertEqual(bench.call_args.args[-1], a.TRT11)
-    self.assertEqual(self.marker.read_text(), '3\n')
-    self.assertEqual((a.ROOT / 'verified-version-trt11').read_text(), '3\n')
-    self.assertEqual(set(json.loads((a.ROOT / 'verified-files-trt11.json').read_text())), set(files))
-    self.assertFalse((a.ROOT / a.RECEIPT).exists())
-
-  def test_jetpack_722_requires_matching_tensor_rt_package(self):
-    with patch.object(a.subprocess, 'check_output', side_effect=[b'39.2.2-build', b'11.4.1.31-1+cuda13.4']) as query:
-      self.assertEqual(a.installed_runtime(), a.TRT11)
-      self.assertEqual(query.call_args.args[0][-1], 'libnvinfer11')
-    with patch.object(a.subprocess, 'check_output', side_effect=[b'39.2.2-build', b'11.4.1.30-1']), self.assertRaises(ValueError):
-      a.installed_runtime()
 
   def test_server_version_and_probe_agree(self):
     script = (a.HERE / 'check-inference.sh').read_text()

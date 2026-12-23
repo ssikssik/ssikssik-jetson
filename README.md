@@ -171,6 +171,8 @@ $file = Join-Path $env:TEMP ('ssikssik-' + [guid]::NewGuid() + '.ps1'); try { In
 
 ### Jetson 터미널에서 서버만 직접 설치
 
+JetPack 7.2.2(L4T 39.2.2)에서는 NVIDIA TensorRT 11.4.1.31을 준비하고 아래 명령으로 최초 서버를 설치하세요. [JetPack 7.2.2 업데이트 안내](upgrade.md#jetpack-722에서-처음-사용하기)
+
 ```bash
 installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked
 ```
