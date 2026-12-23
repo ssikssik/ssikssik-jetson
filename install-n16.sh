@@ -11,12 +11,14 @@ N16_4_BRIDGE
 # Frozen target for the n16.5 and 0.5 to 0.8 receivers. They only parse integer revisions.
 readonly version=0.10.4-ssikssik-0.9
 readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
-# Numeric bridge retained for pre-0.9.3 receivers. Ignore inherited metadata.
-unset letter_version letter_sha256
-readonly letter_version=0.11.2-ssikssik-0.9.3a
-readonly letter_sha256=c24be39a4449f4894a06f06a4efeb3f8292cda4d27a3a39bcb9ef2ae0766b33c
-readonly latest_version=0.10.4-ssikssik-0.9.3
-readonly latest_sha256=2991bd216a1ebb72678f58305d99fe5bb55526ab6bbfe43734b359473c47ccbe
+# Keep latest_version on the 0.10.4-ssikssik-0.* prefix so older receivers (<=0.9.3)
+# always pass TLS verification and install the 0.9.4 bridge without failing.
+# 0.9.4+ receivers and fresh SSH installs read next_prefix_*.
+unset letter_version letter_sha256 next_prefix_version next_prefix_sha256
+readonly next_prefix_version=0.11.2-ssikssik-0.9.4a
+readonly next_prefix_sha256=94f11e3c4982bb328fbc49b4a992bfb4be43a103e1c430be1719de25b9ab890b
+readonly latest_version=0.10.4-ssikssik-0.9.4
+readonly latest_sha256=544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c827f45c
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
@@ -43,7 +45,13 @@ version_rank() {
 
 release_version=$latest_version
 release_sha256=$latest_sha256
-if [[ ${letter_version+x} || ${letter_sha256+x} ]]; then
+if [[ ${next_prefix_version+x} || ${next_prefix_sha256+x} ]]; then
+  [[ -n ${next_prefix_version:-} && ${next_prefix_sha256:-} =~ ^[0-9a-f]{64}$ ]] ||
+    die '신규 접두사 버전과 체크섬을 확인하세요.'
+  version_rank "$next_prefix_version" >/dev/null || die '신규 접두사 버전 형식이 잘못되었습니다.'
+  release_version=$next_prefix_version
+  release_sha256=$next_prefix_sha256
+elif [[ ${letter_version+x} || ${letter_sha256+x} ]]; then
   [[ ${letter_version:-} =~ [a-z]$ && ${letter_sha256:-} =~ ^[0-9a-f]{64}$ ]] ||
     die '문자 패치 버전과 체크섬을 확인하세요.'
   numeric_rank=$(version_rank "$latest_version") && letter_rank=$(version_rank "$letter_version") &&
