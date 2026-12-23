@@ -15,13 +15,13 @@ readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
 # always pass TLS verification and install the 0.9.4 bridge without failing.
 # 0.9.4+ receivers and fresh SSH installs read next_prefix_*.
 unset letter_version letter_sha256 next_prefix_version next_prefix_sha256 trt11_version trt11_sha256
-readonly next_prefix_version=0.11.2-ssikssik-0.9.4c
-readonly next_prefix_sha256=0038d88eff654d35df5200a21c081124f95b3be9dd6cb2425a48f9b6d3c94387
+readonly next_prefix_version=0.11.2-ssikssik-0.9.4e
+readonly next_prefix_sha256=9e0d97c8d5c4f80329d3656214c8765249d683e087c76c90dbf5c17cdd8d7c6d
 readonly latest_version=0.10.4-ssikssik-0.9.4
 readonly latest_sha256=544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c827f45c
 # JetPack 7.2.2 has its own server and update channel.
-readonly trt11_version=0.11.2-ssikssik-0.9.4d
-readonly trt11_sha256=f92f60289fb79fb18ddee1b4250f6f1234423a23c9fa3ff0d4042942bffb6e43
+readonly trt11_version=0.11.2-ssikssik-0.9.4f
+readonly trt11_sha256=11bb5f54152986d07f65a3a3f349050b6203d813ea0f38596954003a32d22506
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823

@@ -13,7 +13,7 @@ BRIDGE_SHA256 = "6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad2
 STABLE = "0.10.4-ssikssik-0.9.2"
 PREFIX_BRIDGE = "0.10.4-ssikssik-0.9.4"
 PREFIX_BRIDGE_SHA256 = "544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c827f45c"
-CURRENT = "0.11.2-ssikssik-0.9.4c"
+CURRENT = "0.11.2-ssikssik-0.9.4e"
 CURRENT_SHA256 = "0038d88eff654d35df5200a21c081124f95b3be9dd6cb2425a48f9b6d3c94387"
 LETTER = STABLE + "a"
 SOURCE = Path(__file__).with_name("install-n16.sh").read_text()
@@ -50,7 +50,7 @@ curl() { echo 'network attempted'; exit 22; }
                               capture_output=True, text=True)
 
     def test_jetpack_722_selects_and_verifies_only_its_own_bundle(self):
-        version = "0.11.2-ssikssik-0.9.4d"
+        version = "0.11.2-ssikssik-0.9.4f"
         archive = f"jetlink-server-{version}-linux-aarch64-trt11.tar.gz"
         payload = b"trt11"
         digest = hashlib.sha256(payload).hexdigest()
