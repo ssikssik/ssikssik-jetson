@@ -15,8 +15,8 @@ readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
 # always pass TLS verification and install the 0.9.4 bridge without failing.
 # 0.9.4+ receivers and fresh SSH installs read next_prefix_*.
 unset letter_version letter_sha256 next_prefix_version next_prefix_sha256
-readonly next_prefix_version=0.11.2-ssikssik-0.9.4b
-readonly next_prefix_sha256=2118c86d7ca5cb23d39f85bd1308e9da68d1112194f44dcadeaab568b00449ba
+readonly next_prefix_version=0.11.2-ssikssik-0.9.4c
+readonly next_prefix_sha256=0038d88eff654d35df5200a21c081124f95b3be9dd6cb2425a48f9b6d3c94387
 readonly latest_version=0.10.4-ssikssik-0.9.4
 readonly latest_sha256=544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c827f45c
 # Only an explicit offline rollback can select the previous server.
