@@ -15,7 +15,7 @@ Orin NX에서 JetPack 7.2.1(TensorRT 10.16.2.10) 또는 JetPack 7.2.2(TensorRT 1
 
 ## 젯슨에서 확인하기
 
-주차 상태에서 아래 명령으로 버전과 검증 기록을 확인하세요. 서버 0.9.2a의 통합 모델이 검증되면 검증 기록은 `3`입니다. 이 기록만으로 콤마와의 실시간 연결을 확인할 수는 없습니다.
+주차 상태에서 아래 명령으로 버전과 검증 기록을 확인하세요. 서버 0.9.2a 이상에서 통합 모델이 검증되면 검증 기록은 `3`입니다. 이 기록만으로 콤마와의 실시간 연결을 확인할 수는 없습니다.
 
 ```sh
 /opt/jetlink/current/bin/jetlink-server --version
@@ -45,4 +45,4 @@ gh release download v0.10.4-ssikssik-0.8 -R ssikssik/ssikssik-jetson -p 'jetlink
 sudo bash install-n16.sh --parked --rollback-noo-v8 --offline rollback
 ```
 
-`install-helper.sh`와 전용 TensorRT 10.3 설치 파일은 0.7·0.8 복구용입니다. 0.9.2a에서는 실행하지 마세요.
+`install-helper.sh`와 전용 TensorRT 10.3 설치 파일은 0.7·0.8 복구용입니다. 0.9.2a 이상에서는 실행하지 마세요.

@@ -190,7 +190,7 @@ USB 및 SSH 설치기는 아래 확인까지 자동으로 실행합니다. 직�
 systemctl is-active jetlink-server
 ```
 
-각각 `0.11.2-ssikssik-0.9.4e`와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
+각각 `0.11.2-ssikssik-0.9.4e`(JetPack 7.2.2는 `0.11.2-ssikssik-0.9.4f`)와 `active`가 나오면 서버가 실행 중입니다. 서비스가 시작되지 않으면 `journalctl -u jetlink-server -n 40 --no-pager`로 최근 오류를 확인하세요.
 
 ## 콤마에서 신규 모델 받기
 
