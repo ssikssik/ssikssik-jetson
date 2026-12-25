@@ -15,13 +15,13 @@ readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
 # always pass TLS verification and install the 0.9.4 bridge without failing.
 # 0.9.4+ receivers and fresh SSH installs read next_prefix_*.
 unset letter_version letter_sha256 next_prefix_version next_prefix_sha256 trt11_version trt11_sha256
-readonly next_prefix_version=0.11.2-ssikssik-0.9.7
-readonly next_prefix_sha256=9b8c3e662ac02ab9add6365e2b8e697c59414a2b7383d17dffada3f738766442
+readonly next_prefix_version=0.11.2-ssikssik-0.9.8
+readonly next_prefix_sha256=89d7ee7ad553ddd9f3117a4e6671843dfea0eaabf594ca0cfce6a87a9d90583e
 readonly latest_version=0.10.4-ssikssik-0.9.4
 readonly latest_sha256=544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c827f45c
-# JetPack 7.2.2 has its own server and update channel.
-readonly trt11_version=0.11.2-ssikssik-0.9.7a
-readonly trt11_sha256=f4b9fd4bb8404bf5809056f33802d6bd61e7e15d76b1b4208c9052e58a2d1570
+# Same version, built for the TensorRT 11 in JetPack 7.2.2.
+readonly trt11_version=0.11.2-ssikssik-0.9.8
+readonly trt11_sha256=3b0449cbdaae0a9eb8ee6fa8838af41cdb49fbe8d8641d5863e62b9037869bc6
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
@@ -431,6 +431,23 @@ if [[ -L $root/current ]]; then
 elif [[ -e $root/current || -e $env_file || $(systemctl show "$unit" -p LoadState --value) != not-found ]]; then
   die '일부 Jetlink 설정이 이미 있습니다. 기존 구성을 확인한 뒤 실행하세요.'
 fi
+# Both JetPack builds share one version. After a JetPack upgrade the installed
+# directory is the other build: replace it, but keep `current` usable throughout.
+installed="$root/$target_version"
+kept="$target_version-previous"
+if [[ -d $installed && ! -L $installed ]] && cmp -s "$bundle/VERSION" "$installed/VERSION" &&
+    [[ -e $bundle/bin/jetpack-7.2.2 && ! -e $installed/bin/jetpack-7.2.2 ||
+       ! -e $bundle/bin/jetpack-7.2.2 && -e $installed/bin/jetpack-7.2.2 ]]; then
+  if [[ $(readlink -f "$root/current") == "$(readlink -f "$installed")" ]]; then
+    cp -a -- "$installed" "$stage/kept"
+    rm -rf -- "${root:?}/$kept"
+    mv -T -- "$stage/kept" "$root/$kept"
+    sync -f "$root"
+    select_release "$kept"
+    previous=$kept
+  fi
+  mv -T -- "$installed" "$stage/replaced"
+fi
 if [[ -e $root/$target_version || -L $root/$target_version ]]; then
   [[ ! -L $root/$target_version && -d $root/$target_version ]] &&
     cmp -s "$bundle/VERSION" "$root/$target_version/VERSION" &&
@@ -481,6 +498,8 @@ for ((attempt=0; attempt<15; attempt++)); do
       if (( rollback_noo )); then
         /usr/bin/python3 -I -B -u "$root/$release_version/bin/noo-v8/auto_helper.py" --parked --restore-legacy
       fi
+      # The other JetPack's build cannot run here any more.
+      rm -rf -- "${root:?}/$kept"
       printf 'ssikssik Jetlink 서버 설치 완료 (%s)\n' "$target_version"
       exit 0
     fi
