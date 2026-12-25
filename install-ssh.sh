@@ -10,9 +10,9 @@ fi
 ssh -t -o ConnectTimeout=15 "$2" 'set -e
 folder=$(mktemp -d /tmp/ssikssik-n16.XXXXXXXX)
 trap "rm -rf -- $folder" EXIT
-base=https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/1cf4998753b24ddcc60772da0406cc61b77830e2
+base=https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/ede3edab2ab2596e4cfee467e770b02864896e9e
 curl -fsSL --retry 3 $base/install-n16.sh -o $folder/install-n16.sh
-echo fdc3924c6a41e14b6bb4d1a5de089c3b59a87e2deeb8bc2ddb3f4685be297b8c $folder/install-n16.sh | sha256sum -c -
+echo c3f97c15e3576e58081e4a87e54251bab2b11f2c52f40202fbd53791c58572bd $folder/install-n16.sh | sha256sum -c -
 curl -fsSL --retry 3 $base/model_setup.py -o $folder/model_setup.py
 echo 18ad944bc32d9b2c47bec2266f331137f88165173eefb5a905f148bfc3975957 $folder/model_setup.py | sha256sum -c -
 curl -fsSL --retry 3 $base/models.json -o $folder/models.json
