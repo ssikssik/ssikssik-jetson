@@ -23,9 +23,9 @@ readonly latest_sha256=544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c
 readonly trt11_version=0.11.2-ssikssik-0.9.8
 readonly trt11_sha256=3b0449cbdaae0a9eb8ee6fa8838af41cdb49fbe8d8641d5863e62b9037869bc6
 # Opt-in S2b server, with one pinned archive per JetPack runtime.
-readonly s2b_version=0.11.2-ssikssik-0.9.9
-readonly s2b_sha256=355155ee9950fd9f91187f6c01ff29685d1992e3102f1cb91fe0269bea2ba7e8
-readonly s2b_trt11_sha256=cdbce891c3dfa7b00ad01b489370d9634f4b0eda2f42432a90004397defae23f
+readonly s2b_version=0.11.2-ssikssik-0.9.8a
+readonly s2b_sha256=6c8cc4ba9ab6e377828f1027d421979367c82a1921bc352eb25f0c204ae15f85
+readonly s2b_trt11_sha256=77a00b65246c7f79ca53995e05aca5ee0a1bed9c0a0eb8ee70ade3fdf932cdb4
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
@@ -419,7 +419,10 @@ if (( rollback_noo )); then
 elif [[ $active =~ ^[0-9]+\.[0-9]+\.[0-9]+-ssikssik-0\. ]]; then
   target_revision=$(version_rank "$target_version") && revision=$(version_rank "$active") ||
     die '서버 버전 형식을 확인할 수 없습니다.'
-  (( revision <= target_revision )) || die '설치된 서버가 더 최신입니다. 기존 서버를 유지합니다.'
+  # A user explicitly selecting S2b can replace the superseded preview.
+  if ! (( s2b )) || [[ $active != 0.11.2-ssikssik-0.9.9 || $target_version != 0.11.2-ssikssik-0.9.8a ]]; then
+    (( revision <= target_revision )) || die '설치된 서버가 더 최신입니다. 기존 서버를 유지합니다.'
+  fi
 fi
 
 for file in "$archive" "$archive.sha256"; do

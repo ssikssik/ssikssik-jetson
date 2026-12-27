@@ -52,7 +52,7 @@ sudo bash install-n16.sh --parked --rollback-noo-v8 --offline rollback
 
 S2b는 기존과 같은 카메라당 512×256 입력을 사용하는 조향 평가 모델입니다. 아래 절차는 JetPack 7.2.1 또는 7.2.2에서 진행합니다. 차량에 연결된 경우 P단에 정차하고 시동을 끈 상태에서 진행하세요.
 
-1. 젯슨에서 최신 `install-n16.sh`를 받아 `sudo bash install-n16.sh --parked --s2b`로 [0.9.9 시험 서버](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.11.2-ssikssik-0.9.9)를 설치합니다.
+1. 젯슨에서 최신 `install-n16.sh`를 받아 `sudo bash install-n16.sh --parked --s2b`로 [0.9.8a 시험 서버](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.11.2-ssikssik-0.9.8a)를 설치합니다.
 2. 원본 S2b ONNX를 젯슨에 복사한 후 아래 명령으로 엔진을 준비합니다. SHA-256, 엔진 생성, 120초 합성 입력 검사가 성공하면 해당 TensorRT용 엔진과 검증 기록을 등록합니다. 명령은 `/mnt/data`에 임시 작업 공간을 사용합니다.
 
 ```sh

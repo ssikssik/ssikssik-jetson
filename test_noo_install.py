@@ -89,6 +89,22 @@ curl() { echo 'network attempted'; exit 22; }
                                     capture_output=True, text=True, check=True)
             self.assertEqual(stable.stdout.split()[0], CURRENT)
 
+    def test_superseded_preview_only_replaced_by_explicit_s2b_install(self):
+        rank = SOURCE[SOURCE.index("die()"):SOURCE.index("release_version=$latest_version")]
+        checks = SOURCE[SOURCE.index("# Check under the install lock"):SOURCE.index('for file in "$archive"')]
+        script = rank + 'root=$PWD\ns2b=$1\ntarget_version=$2\nrollback_noo=0\n' + checks
+        for active, opt_in, target, allowed in (
+            ("0.9.9", "1", "0.9.8a", True),
+            ("0.9.9", "0", "0.9.8", False),
+            ("0.9.9", "1", "0.9.8", False),
+            ("0.9.9a", "1", "0.9.8a", False),
+            ("0.9.8", "1", "0.9.8a", True),
+        ):
+            self.installed.write_text(f"0.11.2-ssikssik-{active}\n")
+            result = subprocess.run(["bash", "-c", script, "install", opt_in, f"0.11.2-ssikssik-{target}"],
+                                    cwd=self.root, capture_output=True, text=True)
+            self.assertEqual(result.returncode == 0, allowed, (active, opt_in, target, result.stderr))
+
     def test_busy_gpu_or_unreadable_load_blocks_probe(self):
         source = (Path(__file__).parent / "noo-v8/idle-gpu.sh").read_text()
         script = source.replace("/sys/devices/platform/bus@0/17000000.gpu/load", '"$1"')
