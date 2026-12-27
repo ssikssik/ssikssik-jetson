@@ -73,6 +73,22 @@ curl() { echo 'network attempted'; exit 22; }
                                 cwd=self.root, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_s2b_installer_requires_opt_in_and_matches_jetpack(self):
+        source = SOURCE[:SOURCE.index('[[ $EUID')]
+        source += SOURCE[SOURCE.index('l4t=$(dpkg-query'):SOURCE.index('# Some carrier boards')]
+        source += '\nprintf "%s %s %s\\n" "$target_version" "$archive" "$expected_hash"\n'
+        fields = dict(re.findall(r"^readonly (s2b_\w+)=(\S+)$", SOURCE, re.M))
+        version = fields["s2b_version"]
+        for patch, suffix, channel in ((1, "", "s2b_sha256"), (2, "-trt11", "s2b_trt11_sha256")):
+            script = f'function dpkg-query {{ echo 39.2.{patch}-test; }}\n' + source
+            result = subprocess.run(["bash", "-c", script, "install", "--parked", "--s2b"],
+                                    capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.split(), [version, f"jetlink-server-{version}-linux-aarch64{suffix}.tar.gz",
+                                                     fields[channel]])
+            stable = subprocess.run(["bash", "-c", script, "install", "--parked"],
+                                    capture_output=True, text=True, check=True)
+            self.assertEqual(stable.stdout.split()[0], CURRENT)
+
     def test_busy_gpu_or_unreadable_load_blocks_probe(self):
         source = (Path(__file__).parent / "noo-v8/idle-gpu.sh").read_text()
         script = source.replace("/sys/devices/platform/bus@0/17000000.gpu/load", '"$1"')

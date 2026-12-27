@@ -22,6 +22,10 @@ readonly latest_sha256=544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c
 # Same version, built for the TensorRT 11 in JetPack 7.2.2.
 readonly trt11_version=0.11.2-ssikssik-0.9.8
 readonly trt11_sha256=3b0449cbdaae0a9eb8ee6fa8838af41cdb49fbe8d8641d5863e62b9037869bc6
+# Opt-in S2b server, with one pinned archive per JetPack runtime.
+readonly s2b_version=0.11.2-ssikssik-0.9.9
+readonly s2b_sha256=355155ee9950fd9f91187f6c01ff29685d1992e3102f1cb91fe0269bea2ba7e8
+readonly s2b_trt11_sha256=cdbce891c3dfa7b00ad01b489370d9634f4b0eda2f42432a90004397defae23f
 # Only an explicit offline rollback can select the previous server.
 readonly previous_version=0.10.4-ssikssik-0.8
 readonly previous_sha256=41a05afa8ec992f2b4923762016a5ee1bb2ec0743489b4dd28b45cc499353823
@@ -69,6 +73,12 @@ if [[ $# == 2 && $2 == --power-order-only ]]; then
   power_only=1
   set -- "$1"
 fi
+s2b=0
+if [[ ${2:-} == --s2b ]]; then
+  [[ $# == 2 || ( $# == 4 && $3 == --offline ) ]] || die '지원하지 않는 S2b 설치 옵션입니다.'
+  s2b=1
+  set -- "$1" "${@:3}"
+fi
 target_version=$release_version
 expected_hash=$release_sha256
 rollback_noo=0
@@ -110,6 +120,19 @@ if [[ $l4t == 39.2.2-* ]]; then
 elif [[ $l4t != 39.2.1-* ]] &&
     ! grep -q '^# R39 (release), REVISION: 2\.1,' /etc/nv_tegra_release; then
   die 'JetPack 7.2.1 또는 7.2.2가 필요합니다.'
+fi
+
+if (( s2b )); then
+  target_version=$s2b_version
+  flavor=linux-aarch64
+  expected_hash=$s2b_sha256
+  if [[ $l4t == 39.2.2-* ]]; then
+    flavor=linux-aarch64-trt11
+    expected_hash=$s2b_trt11_sha256
+  fi
+  [[ $expected_hash =~ ^[0-9a-f]{64}$ ]] || die 'S2b 서버 체크섬을 확인하세요.'
+  archive="jetlink-server-$target_version-$flavor.tar.gz"
+  url="https://github.com/ssikssik/ssikssik-jetson/releases/download/v$target_version"
 fi
 
 # Some carrier boards combine carrier and module IDs in one compatible string.
@@ -394,7 +417,7 @@ if [[ -f $root/current/VERSION ]]; then active=$(<"$root/current/VERSION"); fi
 if (( rollback_noo )); then
   [[ $active == "$release_version" ]] || die '현재 배포 버전에서만 이전 서버로 복원할 수 있습니다.'
 elif [[ $active =~ ^[0-9]+\.[0-9]+\.[0-9]+-ssikssik-0\. ]]; then
-  target_revision=$(version_rank "$release_version") && revision=$(version_rank "$active") ||
+  target_revision=$(version_rank "$target_version") && revision=$(version_rank "$active") ||
     die '서버 버전 형식을 확인할 수 없습니다.'
   (( revision <= target_revision )) || die '설치된 서버가 더 최신입니다. 기존 서버를 유지합니다.'
 fi

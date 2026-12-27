@@ -46,3 +46,20 @@ sudo bash install-n16.sh --parked --rollback-noo-v8 --offline rollback
 ```
 
 `install-helper.sh`와 전용 TensorRT 10.3 설치 파일은 0.7·0.8 복구용입니다. 0.9.2a 이상에서는 실행하지 마세요.
+
+
+## S2b 실험 옵션
+
+S2b는 기존과 같은 카메라당 512×256 입력을 사용하는 조향 평가 모델입니다. 아래 절차는 JetPack 7.2.1 또는 7.2.2에서 진행합니다. 차량에 연결된 경우 P단에 정차하고 시동을 끈 상태에서 진행하세요.
+
+1. 젯슨에서 최신 `install-n16.sh`를 받아 `sudo bash install-n16.sh --parked --s2b`로 [0.9.9 시험 서버](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.11.2-ssikssik-0.9.9)를 설치합니다.
+2. 원본 S2b ONNX를 젯슨에 복사한 후 아래 명령으로 엔진을 준비합니다. SHA-256, 엔진 생성, 120초 합성 입력 검사가 성공하면 해당 TensorRT용 엔진과 검증 기록을 등록합니다. 명령은 `/mnt/data`에 임시 작업 공간을 사용합니다.
+
+```sh
+sudo env TMPDIR=/mnt/data /opt/jetlink/current/bin/noo-v8/bench-noo-s2b.sh \
+  --parked /path/to/springbock_noo_v8_S2b.onnx --prepare
+```
+
+3. 최신 ssikssik-pilot을 적용한 콤마에서 Springbok을 선택하고 **JetLink V3 · Springbok NOO v8**과 **JetLink V3 · NOO v8 S2b**를 켠 뒤 재시작합니다. 다음 USB 연결에서 젯슨이 검증된 엔진을 확인하면 S2b를 선택합니다. 확인에 실패하면 기존 NOO v8 경로로 연결합니다. S2b만 끄면 기존 NOO v8을 사용할 수 있습니다.
+
+120초 검사는 합성 입력 추론과 처리 시간 확인입니다. 실제 영상 정확도와 실차 조향은 별도로 검증해야 합니다.
