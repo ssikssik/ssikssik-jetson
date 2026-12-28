@@ -13,8 +13,8 @@ BRIDGE_SHA256 = "6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad2
 STABLE = "0.10.4-ssikssik-0.9.2"
 PREFIX_BRIDGE = "0.10.4-ssikssik-0.9.4"
 PREFIX_BRIDGE_SHA256 = "544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c827f45c"
-CURRENT = "0.11.2-ssikssik-0.9.8"
-CURRENT_SHA256 = "89d7ee7ad553ddd9f3117a4e6671843dfea0eaabf594ca0cfce6a87a9d90583e"
+CURRENT = "0.11.2-ssikssik-0.9.8a"
+CURRENT_SHA256 = "6c8cc4ba9ab6e377828f1027d421979367c82a1921bc352eb25f0c204ae15f85"
 LETTER = STABLE + "a"
 SOURCE = Path(__file__).with_name("install-n16.sh").read_text()
 

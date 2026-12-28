@@ -15,13 +15,13 @@ readonly sha256=6a8f56b22bdef3682cf75e66575dc4968816d9bbc8ceedf3723dc43db595ad28
 # always pass TLS verification and install the 0.9.4 bridge without failing.
 # 0.9.4+ receivers and fresh SSH installs read next_prefix_*.
 unset letter_version letter_sha256 next_prefix_version next_prefix_sha256 trt11_version trt11_sha256
-readonly next_prefix_version=0.11.2-ssikssik-0.9.8
-readonly next_prefix_sha256=89d7ee7ad553ddd9f3117a4e6671843dfea0eaabf594ca0cfce6a87a9d90583e
+readonly next_prefix_version=0.11.2-ssikssik-0.9.8a
+readonly next_prefix_sha256=6c8cc4ba9ab6e377828f1027d421979367c82a1921bc352eb25f0c204ae15f85
 readonly latest_version=0.10.4-ssikssik-0.9.4
 readonly latest_sha256=544b879555f88d969b09a0dcce3c7e2980bc0edd0b4f30825fea1948c827f45c
 # Same version, built for the TensorRT 11 in JetPack 7.2.2.
-readonly trt11_version=0.11.2-ssikssik-0.9.8
-readonly trt11_sha256=3b0449cbdaae0a9eb8ee6fa8838af41cdb49fbe8d8641d5863e62b9037869bc6
+readonly trt11_version=0.11.2-ssikssik-0.9.8a
+readonly trt11_sha256=77a00b65246c7f79ca53995e05aca5ee0a1bed9c0a0eb8ee70ade3fdf932cdb4
 # Opt-in S2b server, with one pinned archive per JetPack runtime.
 readonly s2b_version=0.11.2-ssikssik-0.9.8a
 readonly s2b_sha256=6c8cc4ba9ab6e377828f1027d421979367c82a1921bc352eb25f0c204ae15f85
