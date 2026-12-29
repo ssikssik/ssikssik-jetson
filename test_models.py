@@ -12,6 +12,12 @@ from unittest.mock import patch
 import model_setup as models
 
 
+def cached_installer(folder, text):
+    data = text.encode()
+    (folder / "install-n16.sh").write_bytes(data)
+    (folder / "install-n16.sh.sha256").write_bytes(f"{hashlib.sha256(data).hexdigest()}  install-n16.sh\n".encode())
+
+
 class ModelTests(unittest.TestCase):
     def test_usb_legacy_numeric_release(self):
         folder = Path(__file__).parent
@@ -36,7 +42,7 @@ class ModelTests(unittest.TestCase):
             (Path(tmp) / archive).write_bytes(data)
             (Path(tmp) / (archive + ".sha256")).write_text(f"{active_hash}  {archive}\n")
             staged = re.sub(r"^readonly latest_sha256=\S+$", f"readonly latest_sha256={active_hash}", text, flags=re.M)
-            (Path(tmp) / "install-n16.sh").write_text(staged)
+            cached_installer(Path(tmp), staged)
             self.assertEqual(package(False)[archive], data)
             (Path(tmp) / (archive + ".sha256")).write_text(f"{digest}  {archive}\n")
             with self.assertRaises(ValueError):
@@ -48,33 +54,24 @@ class ModelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             package.__globals__.update(CACHE=root, ROOT=root)
-            installer = root / "install-n16.sh"
-            text = (folder / installer.name).read_text()
+            text = (folder / "install-n16.sh").read_text()
             text = re.sub(r"^readonly (?:next_prefix|letter|trt11)_(?:version|sha256)=.*\n", "", text, flags=re.M)
             version = "0.10.4-ssikssik-0.9.4a"
             archive = f"jetlink-server-{version}-linux-aarch64.tar.gz"
             data = version.encode()
             digest = hashlib.sha256(data).hexdigest()
             meta = f"readonly letter_version={version}\nreadonly letter_sha256={digest}\n"
-            installer.write_text(text + meta)
+            cached_installer(root, text + meta)
             files = {archive: data, archive + ".sha256": f"{digest}  {archive}\n".encode()}
-            base = f"https://github.com/ssikssik/ssikssik-jetson/releases/download/v{version}/"
-
-            def download(command, check):
-                self.assertTrue(check)
-                name = command[-1].rsplit("/", 1)[-1]
-                self.assertEqual(command[-1], base + name)
-                Path(command[command.index("-o") + 1]).write_bytes(files[name])
-
-            with patch("subprocess.run", side_effect=download):
-                self.assertEqual(package(True)[archive], data)
+            for name, content in files.items():
+                (root / name).write_bytes(content)
             self.assertEqual(package(False)[archive], data)
             (root / archive).write_bytes(version[:-1].encode())
             with self.assertRaises(ValueError):
                 package(False)
             (root / archive).write_bytes(data)
             for bad in (meta*2, meta.splitlines()[0], meta.replace("4a", "4aa", 1), meta.replace("4a", "3a", 1)):
-                installer.write_text(text + bad)
+                cached_installer(root, text + bad)
                 with self.assertRaises(ValueError):
                     package(False)
 

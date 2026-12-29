@@ -3,6 +3,7 @@ import argparse
 import base64
 from contextlib import ExitStack, nullcontext
 import hashlib
+import json
 from pathlib import Path
 import re
 import secrets
@@ -17,6 +18,10 @@ import model_setup as models
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "offline"
 BLOCK = models.BLOCK
+REPO = "ssikssik/ssikssik-jetson"
+RAW = f"https://raw.githubusercontent.com/{REPO}"
+API = f"https://api.github.com/repos/{REPO}/releases"
+INSTALLER = "install-n16.sh"
 
 # Executed by the Jetson's Python. Base64 keeps shell control bytes off the wire.
 # Each block must be acknowledged before the host may send the next one.
@@ -123,39 +128,141 @@ def releases(text):
     return targets
 
 
-def package(prepare):
-    installer = (ROOT / "install-n16.sh").read_bytes().replace(b"\r\n", b"\n")
-    targets = releases(installer.decode())
-    files = {}
+def download(url, path, limit=1024 * 1024):
+    try:
+        subprocess.run(["curl", "-q", "--proto", "=https", "--proto-redir", "=https",
+                        "--connect-timeout", "15", "--max-time", "600" if limit > 1024 * 1024 else "60",
+                        "--max-filesize", str(limit), "--retry", "3", "-fLSs", "-o", str(path), url], check=True)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f"GitHub에서 {path.name} 다운로드 실패. 연결을 확인하고 --prepare를 다시 실행하세요.") from error
+    if not 0 < path.stat().st_size <= limit:
+        raise ValueError(f"다운로드 크기 오류 · {path.name}")
+    return path.read_bytes()
 
-    def asset(version, name):
-        path = Path(directory, name)
-        if prepare:
-            url = f"https://github.com/ssikssik/ssikssik-jetson/releases/download/v{version}/{name}"
-            subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
-                            "--retry", "3", "-fLSs", "-o", str(path), url], check=True)
-        if not path.is_file():
-            raise ValueError(f"{name} 파일이 없습니다. 인터넷 연결 후 --prepare를 다시 실행하세요.")
-        return path.read_bytes()
 
+def published_release(directory, ref):
+    try:
+        data = json.loads(download(f"{API}/{ref}", directory / "release.json"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ValueError("GitHub 릴리스 응답을 읽을 수 없습니다. 잠시 후 --prepare를 다시 실행하세요.") from error
+    if (not isinstance(data, dict) or data.get("prerelease") is not False or data.get("draft") is not False
+            or not isinstance(data.get("tag_name"), str) or not isinstance(data.get("assets"), list)):
+        raise ValueError("GitHub 정식 릴리스 정보를 확인할 수 없습니다.")
+    return data
+
+
+def verified_download(directory, name, url, digest, limit):
+    cached = CACHE / name
+    if cached.is_file() and not cached.is_symlink() and cached.stat().st_size <= limit:
+        data = cached.read_bytes()
+        if hashlib.sha256(data).hexdigest() == digest:
+            print(f"기존 파일 확인 · {name}", flush=True)
+            return data
+    print(f"다운로드 중 · {name}", flush=True)
+    data = download(url, directory / name, limit)
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"SHA-256 오류 · {name}")
+    return data
+
+
+def latest_installer(directory):
+    # A release tag can predate promotion to the default install channel.
+    # Read the SSH installer's pinned commit and digest as data. Never run it on the PC.
+    text = download(f"{RAW}/main/install-ssh.sh", directory / "install-ssh.sh").decode().replace("\r\n", "\n")
+    commits = re.findall(rf"^base={re.escape(RAW)}/([0-9a-f]{{40}})$", text, re.MULTILINE)
+    hashes = re.findall(r"^echo ([0-9a-f]{64}) \$folder/install-n16\.sh \| sha256sum -c -$", text, re.MULTILINE)
+    if len(commits) != 1 or len(hashes) != 1 or "0" * 64 in hashes:
+        raise ValueError("공식 설치기의 배포 커밋과 SHA-256을 확인할 수 없습니다.")
+    installer = verified_download(directory, INSTALLER, f"{RAW}/{commits[0]}/{INSTALLER}", hashes[0], 1024 * 1024)
+    (directory / (INSTALLER + ".sha256")).write_bytes(f"{hashes[0]}  {INSTALLER}\n".encode())
+    return installer
+
+
+def release_assets(directory, targets):
+    latest = published_release(directory, "latest")
+    versions = {version for version, _, _ in targets}
+    if len(targets) != 2 or latest["tag_name"] not in {"v" + version for version in versions}:
+        raise ValueError("최신 정식 릴리스와 젯슨 설치기의 버전이 다릅니다. 잠시 후 --prepare를 다시 실행하세요.")
+    print(f"최신 정식 릴리스 · {latest['tag_name']}", flush=True)
+    checked = {}
+    for version, digest, suffix in targets:
+        tag = "v" + version
+        release = latest if tag == latest["tag_name"] else published_release(directory, "tags/" + tag)
+        if release["tag_name"] != tag:
+            raise ValueError(f"릴리스 태그 불일치 · {tag}")
+        archive = f"jetlink-server-{version}-linux-aarch64{suffix}.tar.gz"
+        for name in (archive, archive + ".sha256"):
+            matches = [a for a in release["assets"] if isinstance(a, dict) and a.get("name") == name]
+            if len(matches) != 1 or matches[0].get("state") != "uploaded":
+                raise ValueError(f"정식 릴리스 파일을 확인할 수 없습니다 · {name}")
+            value = matches[0].get("digest")
+            if not isinstance(value, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
+                raise ValueError(f"릴리스 SHA-256 형식 오류 · {name}")
+            checked[name] = value[7:]
+        if checked[archive] != digest:
+            raise ValueError(f"공식 설치기와 릴리스의 SHA-256 불일치 · {archive}")
+    return checked
+
+
+def offline_file(name):
+    path = CACHE / name
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"{name} 파일을 확인할 수 없습니다. 인터넷 연결 후 --prepare를 다시 실행하세요.")
+    return path.read_bytes()
+
+
+def save_prepared(directory, files, rows):
+    # Models use content-addressed paths. Do not replace a ready set on download failure.
+    if rows:
+        models.check_space(CACHE / "models", rows, False)
+        for row in rows:
+            models.ensure_model(CACHE / "models", row)
+    saved = CACHE / "selection.txt"
+    choice = directory / "selection.txt"
+    choice.write_text(selection(rows), encoding="ascii")
+    pending = directory / "incomplete"
+    pending.write_text("incomplete", encoding="ascii")
+    pending.replace(saved)
+    for name in (*files, INSTALLER + ".sha256"):
+        path = directory / name
+        if path.exists():
+            path.replace(CACHE / name)
+    choice.replace(saved)
+
+
+def package(prepare, rows=()):
     if prepare:
         CACHE.mkdir(exist_ok=True)
     staging = tempfile.TemporaryDirectory(dir=CACHE) if prepare else nullcontext(CACHE)
-    with staging as directory:
+    with staging as folder:
+        directory = Path(folder)
+        if prepare:
+            installer = latest_installer(directory)
+        else:
+            installer = offline_file(INSTALLER)
+            expected = [hashlib.sha256(installer).hexdigest().encode(), INSTALLER.encode()]
+            if offline_file(INSTALLER + ".sha256").split() != expected:
+                raise ValueError("저장한 설치기 SHA-256 오류. --prepare를 다시 실행하세요.")
+        targets = releases(installer.decode())
+        assets = release_assets(directory, targets) if prepare else {}
+        files = {INSTALLER: installer}
         for version, digest, suffix in targets:
             archive = f"jetlink-server-{version}-linux-aarch64{suffix}.tar.gz"
             checksum = archive + ".sha256"
-            files[checksum] = asset(version, checksum)
+            for name in (checksum, archive):
+                if prepare:
+                    url = f"https://github.com/{REPO}/releases/download/v{version}/{name}"
+                    limit = 256 * 1024 * 1024 if name == archive else 4096
+                    files[name] = verified_download(directory, name, url, assets[name], limit)
+                else:
+                    files[name] = offline_file(name)
             if files[checksum].split() != [digest.encode(), archive.encode()]:
                 raise ValueError(f"릴리스 체크섬 오류 · {checksum}")
-            files[archive] = asset(version, archive)
             if hashlib.sha256(files[archive]).hexdigest() != digest:
                 raise ValueError(f"서버 번들 SHA-256 오류 · {archive}")
-        # Verify both pairs before replacing any previously staged file.
         if prepare:
-            for name in files:
-                Path(directory, name).replace(CACHE / name)
-    return {"install-n16.sh": installer, **files}
+            save_prepared(directory, files, rows)
+        return files
 
 
 def login(port):
@@ -267,7 +374,7 @@ def transfer(port, files, rows=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--prepare", action="store_true", help="PC에 JetPack 7.2.1·7.2.2용 서버와 선택한 모델 다운로드")
+    mode.add_argument("--prepare", action="store_true", help="GitHub 최신 정식 서버 확인 후 설치 파일과 선택한 모델 준비")
     mode.add_argument("--parked", action="store_true", help="정차 상태에서 USB로 설치")
     parser.add_argument("--port", help="COM5 또는 /dev/cu.usbmodem…")
     parser.add_argument("--models", help="server, n16, all 또는 쉼표로 구분한 모델 번호")
@@ -275,28 +382,22 @@ def main():
     saved = CACHE / "selection.txt"
     if args.prepare:
         rows = models.select(args.models or "menu")
-        CACHE.mkdir(exist_ok=True)
-        saved.write_text("incomplete", encoding="ascii")
+        print("GitHub에서 최신 정식 서버를 확인합니다.", flush=True)
     else:
-        choice = saved.read_text(encoding="ascii").strip() if saved.exists() else "server"
-        if choice == "incomplete":
+        choice = saved.read_text(encoding="ascii").strip() if saved.exists() else ""
+        if not choice or choice == "incomplete":
             raise ValueError("준비가 중단됐습니다. --prepare를 다시 실행하세요.")
         rows = models.select(args.models or choice)
     print(f"선택한 모델 {len(rows)}개 · {sum(r['size'] for r in rows)/1e9:.2f} GB")
-    directory = CACHE / "models"
-    files = package(args.prepare)
+    files = package(args.prepare, rows)
     if args.prepare:
-        for name in files:
-            if name.endswith(".tar.gz"):
-                print(f"서버 확인 완료 · {name}")
-        models.check_space(directory, rows, False)
-        for row in rows:
-            models.ensure_model(directory, row)
-        saved.write_text(selection(rows), encoding="ascii")
         print(f"SHA-256 확인 완료 · {CACHE}")
         return
+    targets = releases(files[INSTALLER].decode())
+    versions = dict.fromkeys(version for version, _, _ in targets)
+    print("서버 확인 완료 · " + ", ".join(versions))
     for row in rows:
-        models.verify(models.model_path(directory, row), row)
+        models.verify(models.model_path(CACHE / "models", row), row)
     import serial
     from serial.tools import list_ports
 

@@ -138,10 +138,21 @@ installer=$(mktemp) &&
 
 **USB 케이블로 설치하면 PC가 젯슨의 JetPack 버전에 맞는 서버를 자동으로 보냅니다.** 젯슨에 [JetPack과 TensorRT](#2-첫-부팅-확인)가 설치돼 있고 USB 시리얼 로그인이 가능해야 합니다. 시리얼 콘솔을 쓸 수 없다면 [USB 메모리로 설치](#usb-메모리로-설치)하세요.
 
-인터넷이 되는 PC에 Python 3.9 이상과 `curl`을 준비하세요. [최신 ZIP](https://github.com/ssikssik/ssikssik-jetson/archive/refs/heads/main.zip)을 풀고 [install-usb.py](install-usb.py)가 있는 폴더에서 실행합니다.
+인터넷이 되는 PC에 Python 3.9 이상과 `curl`을 준비하세요. [최신 ZIP](https://github.com/ssikssik/ssikssik-jetson/archive/refs/heads/main.zip)을 풀고 [install-usb.py](install-usb.py)가 있는 폴더에서 실행합니다. 기존 설치기에 `최신 정식 릴리스` 표시가 없으면 이번에 한 번 새 설치기로 바꿔 주세요.
 
-- **서버만 설치**하려면 아래 명령을 그대로 쓰세요. `--prepare`가 7.2.1용과 7.2.2용 서버 두 개(합계 약 51 MB)와 검증 파일을 `offline`에 저장합니다. 예전에 `0.9.4`를 받았거나 준비가 중단됐다면 새 설치기로 `--prepare`를 다시 실행하세요.
+- **서버만 설치**하려면 아래 명령을 그대로 쓰세요. `--prepare`가 매번 [GitHub 최신 정식판](https://github.com/ssikssik/ssikssik-jetson/releases/latest)을 확인합니다. 젯슨 설치기와 7.2.1·7.2.2용 서버 두 개(현재 합계 약 51 MB), 검증 파일을 `offline`에 저장합니다.
 - **모델도 함께 설치**하려면 준비 명령의 `--models server`를 빼고 [설치 메뉴](README.md#설치할-모델-선택)에서 고르세요. `--models n16`, `--models all`, `--models 3,9,11`처럼 지정해도 됩니다. 설치할 때는 저장된 선택을 사용합니다.
+
+**다음 서버 업데이트부터는 같은 폴더에서 `--prepare` 명령만 다시 실행하세요.** 시험판은 건너뛰고 SHA-256이 일치하는 서버 파일은 재사용합니다. `--parked`는 인터넷 없이 마지막으로 준비한 파일을 다시 검증하고 설치합니다.
+
+<details>
+<summary>최신 버전을 확인하지 못하거나 검증이 실패할 때</summary>
+
+PC에서 GitHub에 접속할 수 있는지 확인하세요. 정식판과 공식 젯슨 설치기가 가리키는 버전이나 SHA-256이 다르면 준비를 멈춥니다. 배포 직후에는 잠시 기다렸다가 `--prepare`를 다시 실행하세요. 손상된 서버 파일은 다시 받습니다.
+
+조회나 다운로드가 실패하면 이전에 준비를 마친 설치본이 유지됩니다. `--parked`로 진행할 때는 `서버 확인 완료`에 표시된 파일의 버전을 확인하세요. 새 버전이 필요하면 `--prepare`에서 `SHA-256 확인 완료`가 나온 뒤 설치하세요.
+
+</details>
 
 #### Windows USB
 

@@ -106,8 +106,9 @@ sudo bash install-n16.sh --parked
 
 **PC에서 미리 받아 두면 젯슨과 PC 모두 인터넷 없이 설치할 수 있습니다.** [Windows USB](install.md#windows-usb) 또는 [macOS USB](install.md#macos-usb) 안내를 따라 진행하세요.
 
-1. 인터넷이 되는 PC에서 `--prepare --models server`로 두 JetPack용 서버를 받습니다. 예전에 `0.9.4`를 준비했다면 [최신 ZIP](https://github.com/ssikssik/ssikssik-jetson/archive/refs/heads/main.zip)을 풀고 다시 준비하세요.
-2. 주차 후 PC와 젯슨을 USB 데이터 케이블로 연결하고 `--parked`로 설치합니다. 설치기가 젯슨의 JetPack 버전을 확인해 맞는 서버 한 개만 전송합니다.
+1. 처음에는 [최신 ZIP](https://github.com/ssikssik/ssikssik-jetson/archive/refs/heads/main.zip)을 풀어 주세요. 이전 USB 설치기를 쓰고 있다면 이번에 한 번 교체하세요.
+2. 인터넷이 되는 PC에서 `--prepare --models server`를 실행합니다. 매번 [최신 정식판](https://github.com/ssikssik/ssikssik-jetson/releases/latest)을 확인해 젯슨 설치기와 두 JetPack용 서버를 준비합니다. 이미 받은 파일은 SHA-256이 같으면 재사용합니다.
+3. 주차 후 PC와 젯슨을 USB 데이터 케이블로 연결하고 `--parked`를 실행합니다. 인터넷을 조회하지 않고 젯슨의 JetPack에 맞는 서버 한 개만 전송합니다.
 
 [모델까지 함께 준비하기](install.md#오프라인으로-서버-설치) · [USB 콘솔이 없을 때 메모리로 옮기기](install.md#usb-메모리로-설치)
 
@@ -120,7 +121,7 @@ sudo bash install-n16.sh --parked
 systemctl is-active jetlink-server
 ```
 
-`0.11.2-ssikssik-0.9.8a`와 `active`가 나오면 서버가 실행 중입니다. SSH나 USB로 모델까지 설치했다면 `모델 …개 TensorRT 준비 완료`도 확인하세요. [버전이 그대로이거나 서비스가 시작되지 않을 때](upgrade.md#완료-확인과-문제-해결)
+준비한 서버 버전(예시 `0.11.2-ssikssik-0.9.8a`)과 `active`가 나오면 서버가 실행 중입니다. SSH나 USB로 모델까지 설치했다면 `모델 …개 TensorRT 준비 완료`도 확인하세요. [버전이 그대로이거나 서비스가 시작되지 않을 때](upgrade.md#완료-확인과-문제-해결)
 
 <a name="콤마와-젯슨은-이렇게-연결합니다"></a>
 

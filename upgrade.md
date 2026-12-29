@@ -70,7 +70,7 @@ systemctl is-active jetlink-server
 
 - **PC에서 SSH 접속 가능** · [Windows](README.md#windows-ssh) 또는 [macOS](README.md#macos-ssh)에서 접속하고 **1번 서버만**을 고르세요. 젯슨에서 GitHub 접속이 가능해야 합니다.
 - **인터넷이 되는 젯슨에서 직접 설치** · [젯슨 터미널 명령](install.md#n16-서버-한-줄-설치)을 실행하세요.
-- **젯슨에 인터넷이 없는 경우** · [Windows USB](install.md#windows-usb) 또는 [macOS USB](install.md#macos-usb) 안내에 따라 `--prepare --models server`로 준비하고 `--parked`로 설치합니다. 예전에 `0.9.4`를 받았다면 다시 준비하세요. [USB 메모리로 파일 세 개를 옮기는 방법](install.md#usb-메모리로-설치)도 있습니다.
+- **젯슨에 인터넷이 없는 경우** · [Windows USB](install.md#windows-usb) 또는 [macOS USB](install.md#macos-usb) 안내에 따라 PC에서 `--prepare --models server`를 실행하세요. 매번 최신 정식판을 확인합니다. `SHA-256 확인 완료`가 나오면 `--parked`로 오프라인 설치합니다. [USB 메모리로 파일 세 개를 옮기는 방법](install.md#usb-메모리로-설치)도 있습니다.
 
 설치 후 콤마와 젯슨을 다시 연결하고 기존 모델 선택을 확인하세요. 다른 배포판에서 처음 전환한다면 [지원 환경](README.md#1-설치-준비)을 먼저 확인하세요. 다른 배포판과의 설정·엔진 호환성은 확인되지 않았습니다.
 
