@@ -1,103 +1,219 @@
-# Jetson Orin NX·Orin Nano 8GB에 JetPack과 Jetlink 설치하기
+<a name="jetson-orin-nxorin-nano-8gb에-jetpack과-jetlink-설치하기"></a>
 
-**기존 ssikssik 서버만 업데이트할 때는** [기존 사용자 업데이트 가이드](upgrade.md)를 따르세요. JetPack 재설치와 SSD 초기화는 필요 없습니다.
+# 씩씩 젯슨 · 처음 설치
 
-재설치 기준은 **Yahboom Orin SUPER 캐리어보드, Orin NX 8GB, KIOXIA 256GB NVMe, JetPack 7.2.1 / Jetson Linux R39.2.1**입니다. 이 문서는 당시 구성의 재설치 절차입니다.
+[첫 화면](README.md) · [서버만 업데이트](upgrade.md) · [모델 선택](model-list.md) · [연결 확인](#4-모델-준비와-연결-확인)
+
+**JetPack과 TensorRT가 이미 준비돼 있다면 [서버 설치](#3-jetlink와-tensorrt-설치)부터 시작하세요.** 기존 ssikssik 서버만 업데이트할 때는 SSD 초기화나 JetPack 재설치가 필요 없습니다.
+
+| 환경 | 설치할 파일 |
+| --- | --- |
+| 젯슨에서 GitHub 접속 가능 | [SSH 설치기](#ssh로-설치) 또는 [젯슨 터미널](#n16-서버-한-줄-설치) |
+| PC에서만 인터넷 사용 가능 | [오프라인 설치 파일 3개](#오프라인으로-서버-설치) |
 
 ## 1. 보드별 JetPack 준비
 
+대상은 Orin NX 8·16GB와 Orin Nano 8GB입니다. **보드 모델을 먼저 확인하고 설치할 저장장치를 백업하세요.** 아래 플래시 예시는 JetPack 7.2.1 기준입니다. 7.2.2로 부팅 중이라면 [현재 버전 확인](#2-첫-부팅-확인)으로 넘어가세요.
+
 ### Orin Nano 8GB
 
-- **NVIDIA Orin Nano Developer Kit**는 JetPack 7.2.1용 **R39.2.1 Jetson ISO**로 설치합니다. NVIDIA 절차에 따라 부팅 가능한 USB를 만들고, Jetson에서 부팅해 펌웨어 갱신과 OS 설치를 완료합니다. 이미 R39.2.1이 정상 부팅하면 바로 첫 부팅 확인으로 넘어가도 됩니다. [NVIDIA Orin Nano 설치 안내](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/quick_start.html)
-- **별도 캐리어보드**를 쓰는 Nano는 제조사가 안내한 BSP와 QSPI 플래시 절차를 따릅니다. 정품 P3768 캐리어보드용 프로필은 해당 보드 조합에 적용합니다. [NVIDIA Jetson 모듈 및 플래시 프로필](https://docs.nvidia.com/jetson/archives/r39.2/DeveloperGuide/IN/QuickStart.html)
-- Orin NX와 Nano 8GB에서 동일한 ARM64 서버 설치 명령을 사용합니다. 설치기는 NX용 전력 모드를 강제하지 않습니다. Nano 실기에서 엔진 빌드, 프레임 속도, USB 절전 복귀는 아직 검증하지 않았습니다.
+- **NVIDIA 개발 키트**는 먼저 JetPack 6.x 세대의 UEFI·QSPI 펌웨어를 확인하세요. 이전 펌웨어를 사용 중이면 [NVIDIA 초기 설정 안내](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/quick_start.html)에 따라 먼저 갱신합니다. R39.2.1 Jetson ISO는 부팅용 USB 메모리에 기록하고, 해당 USB로 부팅한 뒤 설치할 저장장치를 고릅니다.
+- **다른 캐리어보드**는 제조사의 보드 지원 패키지(BSP)와 QSPI 준비 절차를 따르세요. [NVIDIA 모듈과 보드 조합](https://docs.nvidia.com/jetson/archives/r39.2/DeveloperGuide/IN/QuickStart.html)에서 모듈 번호도 확인할 수 있습니다.
+- Nano 8GB의 엔진 빌드, 처리 속도와 절전 복귀는 실기 검증 전입니다. 설치기는 Nano에 NX 전력 모드를 강제하지 않습니다.
 
 ### Orin NX·Yahboom SUPER에서 QSPI와 NVMe 준비
 
-1. Jetson 모듈과 캐리어보드 모델을 실물에서 확인합니다. 다른 NVMe나 외장 저장장치는 분리하고, 초기화할 NVMe의 모델과 용량을 확인합니다. 플래시 중 해당 NVMe의 기존 데이터는 지워집니다.
-2. 이전 Carrot 이미지에서 처음 전환하거나 QSPI 버전이 불명확하면, Yahboom의 Orin NX SUPER용 JetPack 7.2.1 부트로더 갱신 절차를 먼저 따릅니다. [Yahboom 설치 안내](https://www.yahboom.net/study/Orin-NX-SUPER/21381)
-3. Linux 플래시 호스트에서 R39.2.1 BSP `Jetson_Linux_R39.2.1_aarch64.tbz2`와 같은 버전의 샘플 루트 파일시스템을 준비합니다. 루트 파일시스템을 BSP의 `Linux_for_Tegra/rootfs`에 풀고, NVIDIA 가이드의 준비 및 외장 NVMe용 initrd 플래시 절차를 따릅니다. **보드 프로필과 QSPI 설정은 제조사의 해당 보드 지침**을 사용합니다. 이 장치에서 확인한 프로필은 P3768 SUPER였습니다. [NVIDIA R39.2.1 플래시 가이드](https://docs.nvidia.com/jetson/archives/r39.2.1/DeveloperGuide/SD/FlashingSupport.html)
-4. DC 전원을 뺀 뒤 보드 설명서에 표시된 `FC REC`와 `GND`를 연결합니다. 복구 USB 포트를 호스트에 연결하고 DC 전원을 넣습니다. Linux에서 `lsusb -d 0955:`로 NVIDIA 복구 장치가 보이는지 확인합니다. QSPI와 NVMe 플래시가 끝나면 DC를 끄고 복구 점퍼를 뺀 뒤 정상 부팅합니다.
+[기존 시험 장치](history.md#하드웨어와-설치)는 Yahboom Orin SUPER 캐리어보드, Orin NX 8GB, KIOXIA 256GB NVMe 조합이었습니다. 다른 보드에는 제조사가 안내한 프로필을 사용하세요.
 
-기존 맥 작업에서는 Linux 게스트와 USB 전달을 사용했습니다. USB 장치가 보이는데 첫 전송에서 멈춘 사례가 있어 복구 단계에서 USB 2.0 전달 경로도 사용했습니다. 보드 조회와 플래시를 반복해야 한다면 제조사 절차에 맞는 Linux 호스트를 사용하는 편이 재현하기 쉽습니다. [NVIDIA R39.2.1 플래시 가이드](https://docs.nvidia.com/jetson/archives/r39.2.1/DeveloperGuide/SD/FlashingSupport.html)
+1. 플래시 대상 NVMe의 모델과 용량을 확인하고 다른 외장 저장장치는 분리합니다. **대상 NVMe의 기존 데이터는 지워집니다.**
+2. 기존 Carrot 이미지에서 전환하거나 QSPI 버전이 불분명하면 [Yahboom 보드 안내](https://www.yahboom.net/study/Orin-NX-SUPER/21381)에서 부트로더 갱신 순서를 먼저 확인합니다.
+3. Linux 호스트에 R39.2.1 BSP와 같은 버전의 샘플 루트 파일시스템을 준비합니다. 루트 파일시스템을 `Linux_for_Tegra/rootfs`에 풀고 [NVIDIA R39.2.1 플래시 가이드](https://docs.nvidia.com/jetson/archives/r39.2.1/DeveloperGuide/SD/FlashingSupport.html)의 외장 NVMe용 initrd 절차를 확인합니다.
+4. 보드 전원을 끈 상태에서 제조사 설명서에 따라 복구 모드로 설정합니다. 복구 USB를 호스트에 연결하고 전원을 넣은 뒤 `lsusb -d 0955:`로 장치가 보이는지 확인합니다. 플래시가 끝나면 전원을 끄고 복구 점퍼를 뺀 뒤 정상 부팅합니다.
+
+Mac의 Linux 가상 머신에서 USB 전달이 첫 전송 중 멈춘 사례가 있습니다. USB 2.0 전달로 복구 단계를 진행한 기록이 있으나 반복 설치에는 보드 제조사가 안내한 Linux 호스트를 권합니다.
 
 ## 2. 첫 부팅 확인
 
-첫 부팅에서 로컬 계정을 만들고 아래 명령을 실행합니다. `arm64`, `R39` 및 `REVISION: 2.1`, 대상 NVMe 모델을 확인합니다. 깊은 절전을 쓸 장치라면 `mem_sleep`에 `deep`이 있어야 합니다.
+젯슨에서 초기 계정을 만들고 터미널을 엽니다. 아키텍처는 `arm64`여야 합니다. 두 번째 명령으로 설치된 Jetson Linux(L4T) 패키지 버전을 확인하세요.
 
-```sh
+```bash
 dpkg --print-architecture
+dpkg-query -W nvidia-l4t-core
 head -n 1 /etc/nv_tegra_release
 lsblk -d -o NAME,MODEL,SIZE
-cat /sys/power/mem_sleep
-lspci -nnk | grep -A3 -i 'network controller'
 ```
 
-AX210을 쓰는 경우 출력에 `iwlwifi`가 잡히는지 확인합니다. 네트워크 설정 뒤 `ip -br addr`와 `nmcli device status`로 연결을 확인합니다.
+| L4T | JetPack | TensorRT |
+| --- | --- | --- |
+| 39.2.1 | 7.2.1 | 10.16.2.10 |
+| 39.2.2 | 7.2.2 | 11.4.1.31 |
 
-## 3. Jetlink와 TensorRT 설치
+다른 버전이면 설치를 멈추고 보드 지원 범위를 확인하세요. 설치기는 `nvidia-l4t-core` 버전으로 두 빌드를 구분합니다. 7.2.1은 `/etc/nv_tegra_release`의 `R39`와 `REVISION: 2.1`도 인식합니다.
 
-### C-to-C 오프라인 설치와 SSH 설치
+<details>
+<summary>무선 연결과 절전 지원 확인</summary>
 
-[Windows·macOS 설치 명령](README.md#2-설치-방법-선택)에서 연결 방식을 선택하세요. USB 방식은 젯슨에 Python 3와 USB 시리얼 로그인 콘솔이 필요합니다. PC에서 미리 준비한 서버 파일과 선택한 모델을 전송합니다. JetPack과 TensorRT 런타임은 사전에 준비하세요. 인증이 만료됐거나 전송 도중 연결이 끊겼다면 젯슨 콘솔이 다시 준비된 후 설치 명령부터 재실행하세요.
+```bash
+ip -br addr
+nmcli device status
+lspci -nnk | grep -A3 -i 'network controller'
+cat /sys/power/mem_sleep
+```
 
-### Windows
+AX210은 `iwlwifi` 드라이버를 확인합니다. 절전 목록에 `deep`이 있어도 [USB 주차 절전 SC7](usb-sc7/README.md#설치-조건)은 보드, 부팅 설정과 기기별 페어링 조건을 따로 확인해야 합니다.
 
-Windows PowerShell 5.1 또는 PowerShell 7에서 [설치 스크립트](install-n16.ps1)를 내려받아 실행합니다. PC에서 젯슨으로 SSH 접속이 가능하고 젯슨에서 GitHub에 접속할 수 있어야 합니다. USB-C로 연결했다면 USB 네트워크에 할당된 젯슨 IP를 사용하세요.
+</details>
 
-1. Windows PowerShell에서 `Get-Command ssh.exe`로 OpenSSH 클라이언트를 확인하세요. 명령을 찾지 못하면 Windows 선택적 기능에서 OpenSSH 클라이언트를 설치하세요.
-2. 차량을 정차하고 [README의 한 줄 명령](README.md#windows-ssh)을 실행하세요. 파일을 직접 내려받았다면 저장한 폴더에서 아래 예시의 계정과 IP를 바꿔 실행하세요. SSH 포트를 변경한 경우에만 `-Port 22`의 숫자를 바꿉니다.
+## 3. JetLink와 TensorRT 설치
+
+### 런타임 준비와 수동 설치
+
+먼저 보드에 맞는 NVIDIA 패키지로 TensorRT 런타임을 준비하세요. 서버 설치기는 이미 설치된 런타임에서 추론 기능이 열리는지 확인합니다.
+
+- **JetPack 7.2.1**은 `libnvinfer10`, `libnvinfer-plugin10`, `libnvonnxparsers10`을 확인합니다.
+- **JetPack 7.2.2**는 `libnvinfer11`, `libnvinfer-plugin11`, `libnvonnxparsers11`을 확인합니다.
+
+```bash
+dpkg-query -W 'libnvinfer*' 'libnvonnxparsers*'
+```
+
+<details>
+<summary>JetPack 7.2.1에서 보관한 ARM64 패키지로 설치하는 경우</summary>
+
+기존 장치는 TensorRT 10.16.2.10과 CUDA 13.2 계열을 사용했습니다. 버전이 맞는 파일 세 개가 들어 있는 폴더에서 먼저 모의 설치 결과를 확인하세요.
+
+```bash
+sudo apt-get -s --no-remove --no-install-recommends install \
+  ./libnvinfer10_*.deb ./libnvinfer-plugin10_*.deb \
+  ./libnvonnxparsers10_*.deb
+```
+
+패키지 충돌이나 삭제가 없는지 확인한 뒤에만 `-s`를 빼고 설치합니다. 7.2.2의 TensorRT 11에는 위 예시를 사용하지 마세요.
+
+</details>
+
+### SSH로 설치
+
+[최신 설치 파일](https://github.com/ssikssik/ssikssik-jetson/archive/refs/heads/main.zip)을 풀고 PC에서 터미널을 엽니다. 주차 후 젯슨에 전원을 공급하고 젯슨 IP와 계정을 확인하세요. 첫 연결에서는 SSH 호스트 지문을 확인합니다.
+
+#### Windows
+
+PowerShell 5.1 또는 7에서 `Get-Command ssh.exe`로 OpenSSH 클라이언트를 확인하세요. 포트를 바꾼 경우에만 아래의 `22`를 수정합니다.
 
 ```powershell
 .\install-n16.ps1 -Jetson 'user@192.168.1.100' -Port 22 -Parked
 ```
 
-3. 첫 연결 시 젯슨의 SSH 호스트 지문을 확인하세요. 로그인과 sudo 인증 요청이 나오면 터미널에 입력합니다.
-4. 젯슨에서 설치 스크립트의 SHA-256을 검증한 다음 메뉴에서 설치 범위를 선택하세요. 서버 설치 후 선택한 모델을 자동으로 내려받고 TensorRT 엔진을 빌드합니다. 마지막에 `0.11.2-ssikssik-0.9.8a`과 `active`가 표시되면 [모델 준비](#4-모델-준비와-연결-확인)로 이동하세요.
+#### macOS
+
+```bash
+bash install-ssh.sh --parked user@192.168.1.100
+```
+
+[Windows 설치기](install-n16.ps1)와 [macOS 설치기](install-ssh.sh)는 같은 버전의 서버 설치 스크립트, 모델 목록과 도구를 젯슨에서 내려받고 SHA-256을 검사합니다. 로그인과 `sudo` 인증 후 [설치할 모델](README.md#설치할-모델-선택)을 고르세요. 서버만 설치할 때는 **1번**입니다.
 
 ### N16 서버 한 줄 설치
 
-Orin NX와 Orin Nano 8GB 모두 JetPack 7.2.1과 TensorRT 런타임을 준비한 뒤 정차 상태에서 Jetson 터미널에서 실행합니다.
+젯슨 터미널에서 서버만 설치할 때 사용합니다. N16 외에 다른 모델을 선택할 때도 같은 설치기를 씁니다. [install-n16.sh](install-n16.sh)를 내려받은 폴더에서 실행하세요.
 
-```sh
-installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/main/install-n16.sh -o "$installer" && sudo bash "$installer" --parked
+```bash
+sudo bash install-n16.sh --parked
 ```
 
-스크립트는 공개 릴리스에서 ARM64 번들과 체크섬을 받아 일치 여부를 검증합니다. 기존 설치를 갱신하면 환경 설정과 이전 버전을 보존하고, 새 서버 시작 확인에 실패하면 이전 버전으로 복원합니다. 새 설치에서는 젯링크 서비스를 등록합니다. TensorRT 런타임과 모델 파일은 아래 절차로 준비합니다. 설치 중 서비스가 재시작됩니다.
+<details>
+<summary>젯슨에서 설치 파일을 직접 내려받기</summary>
 
-### 런타임 준비와 수동 설치
+```bash
+repo=https://raw.githubusercontent.com/ssikssik/ssikssik-jetson
+installer=$(mktemp) &&
+  curl -fsSL "$repo/main/install-n16.sh" -o "$installer" &&
+  sudo bash "$installer" --parked
+```
 
-1. 기반 설치에는 [ZoomPilot Jetlink](https://github.com/zoompilot/zoompilot) 계열의 Linux aarch64 서버를 사용했습니다. 기존 장치와 같은 N16 구성을 재현하려면 **ssikssik Jetlink 서버 번들** `jetlink-server-0.11.2-ssikssik-0.9.8a-linux-aarch64.tar.gz`(JetPack 7.2.1용, 7.2.2는 이름이 `-trt11.tar.gz`로 끝나는 파일)와 체크섬, 모델 레지스트리 및 사용할 모델 파일을 준비합니다. 서버 번들과 체크섬은 [공개 릴리스 v0.11.2-ssikssik-0.9.8a](https://github.com/ssikssik/ssikssik-jetson/releases/tag/v0.11.2-ssikssik-0.9.8a)에서 내려받을 수 있습니다.
-2. 당시 최소 구성은 JetPack과 맞는 ARM64 TensorRT 10.16.2.10 / CUDA 13.2 계열 패키지 `libnvinfer10`, `libnvinfer-plugin10`, `libnvonnxparsers10` 세 가지였습니다. 일치하는 패키지 파일을 준비한 뒤 `sudo apt-get -s --no-remove --no-install-recommends install ./libnvinfer10_*.deb ./libnvinfer-plugin10_*.deb ./libnvonnxparsers10_*.deb`로 설치 계획을 확인합니다. 검토 후 같은 명령에서 `-s`를 빼고 설치합니다.
-3. 번들이 있는 디렉터리에서 `sha256sum -c jetlink-server-0.11.2-ssikssik-0.9.8a-linux-aarch64.tar.gz.sha256`을 실행합니다. 새 버전 디렉터리에 풀고 `bin/jetlink-server --version`과 `bin/jetlink-server backends --backend trt`로 서버 버전과 `trt: usable` 여부를 확인합니다.
-4. 서버 릴리스는 `/opt/jetlink/<버전>` 아래에 두고 `/opt/jetlink/current`로 활성 버전을 가리킵니다. 새 설치에서는 **기반 릴리스에 포함된** `share/jetlink/systemd/jetlink-server.service`, `share/jetlink/udev/99-jetlink-usb-wakeup.rules`, Jetson용 GPU 서비스 설정을 설치한 뒤 해당 릴리스의 서비스 환경 파일을 사용합니다. 기존 설치를 갱신할 때는 서비스 환경 파일과 이전 릴리스 디렉터리를 백업한 뒤 전환합니다.
-5. 기존 환경은 `/etc/jetlink/server.env`에서 `JETLINK_CACHE_DIR=/mnt/data/jetlink`, `JETLINK_SLEEP_AFTER=300`을 사용합니다. 이 300초는 **USB 장치가 사라진 뒤**부터이며 시동 신호와 연동되지 않습니다. 서비스가 시작되기 전에 캐시 저장소가 마운트돼 있어야 합니다. 새로 설치한 udev 규칙과 서비스 파일을 반영한 뒤 아래 명령을 실행합니다.
+</details>
 
-```sh
-sudo udevadm control --reload-rules
-sudo systemctl daemon-reload
-sudo systemctl enable --now jetlink-server
-systemctl is-active jetlink-server
+<a name="c-to-c-오프라인-설치와-ssh-설치"></a>
+
+### 오프라인으로 서버 설치
+
+**PC와 젯슨을 케이블로 직접 연결하는 `install-usb.py --prepare`는 현재 이 릴리스와 맞지 않습니다.** [PC 준비 코드](install-usb.py#L70-L79)는 구형 수신기용 `latest_version`(0.9.4)을 선택하고 [젯슨 설치기](install-n16.sh#L52-L69)는 `next_prefix_version`(0.9.8a)을 먼저 선택합니다. 파일 이름만 바꾸면 SHA-256 검사를 통과하지 못합니다.
+
+대신 아래 파일을 USB 메모리 등으로 옮기면 젯슨에 인터넷이 없어도 **서버만** 설치할 수 있습니다. JetPack과 TensorRT는 미리 준비하세요.
+
+1. PC에서 [0.9.8a용 install-n16.sh](https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/2b7f2c5ca7878f8117821d6d89b5a8da4b00ef8b/install-n16.sh)를 저장합니다.
+2. 아래 표에서 내 JetPack에 해당하는 **한 행의 파일 두 개**를 더 받습니다. 압축을 풀거나 파일 이름을 바꾸지 마세요.
+
+| JetPack | 서버 압축 파일 | 검증 파일 |
+| --- | --- | --- |
+| 7.2.1 | [TensorRT 10](https://github.com/ssikssik/ssikssik-jetson/releases/download/v0.11.2-ssikssik-0.9.8a/jetlink-server-0.11.2-ssikssik-0.9.8a-linux-aarch64.tar.gz) | [SHA-256](https://github.com/ssikssik/ssikssik-jetson/releases/download/v0.11.2-ssikssik-0.9.8a/jetlink-server-0.11.2-ssikssik-0.9.8a-linux-aarch64.tar.gz.sha256) |
+| 7.2.2 | [TensorRT 11](https://github.com/ssikssik/ssikssik-jetson/releases/download/v0.11.2-ssikssik-0.9.8a/jetlink-server-0.11.2-ssikssik-0.9.8a-linux-aarch64-trt11.tar.gz) | [SHA-256](https://github.com/ssikssik/ssikssik-jetson/releases/download/v0.11.2-ssikssik-0.9.8a/jetlink-server-0.11.2-ssikssik-0.9.8a-linux-aarch64-trt11.tar.gz.sha256) |
+
+3. 세 파일을 젯슨의 빈 폴더에 복사합니다. 주차 상태에서 해당 폴더를 열고 아래 명령을 실행하세요. `OK`가 나오면 다음 줄에서 설치기가 고정된 SHA-256도 확인합니다.
+
+```bash
+sha256sum -c ./*.tar.gz.sha256 &&
+  sudo bash install-n16.sh --parked --offline "$PWD"
+```
+
+4. [서버 버전과 서비스](README.md#3-설치-확인)를 확인합니다. 모델을 추가하려면 인터넷에 연결된 [콤마에서 선택](README.md#콤마에서-신규-모델-받기)하세요.
+
+### 설치기가 하는 일
+
+설치기는 서버 파일과 체크섬을 확인하고 `trt: usable`을 검사합니다. 새 설치에서는 서비스를 등록합니다. 기존 서버를 갱신할 때는 설정을 유지하며, 새 서비스가 안정적으로 시작하지 않으면 이전 버전으로 복구를 시도합니다.
+
+<details>
+<summary>설치 경로와 서비스 진단 명령</summary>
+
+| 위치 | 역할 |
+| --- | --- |
+| `/opt/jetlink/current` | 현재 서버 디렉터리 |
+| `/etc/jetlink/server.env` | 캐시 위치와 기본 절전 시간 |
+| `/mnt/data/jetlink` | 새 설치의 기본 모델·엔진 저장소 |
+
+캐시가 별도 드라이브에 있다면 서비스가 시작될 때 해당 드라이브가 마운트돼야 합니다. 새 설치의 `JETLINK_SLEEP_AFTER=300`은 콤마 USB 장치가 사라진 뒤부터 시간을 셉니다. USB-C 상대 장치가 계속 감지되면 절전이 보류될 수 있습니다. [기존 시험 기록](history.md#12월-20일-c-to-c-재연결)
+
+```bash
+/opt/jetlink/current/bin/jetlink-server backends --backend trt
 systemctl is-enabled jetlink-server
+systemctl is-active jetlink-server
 journalctl -u jetlink-server -n 40 --no-pager
 ```
 
+</details>
+
 ## 4. 모델 준비와 연결 확인
 
-USB 또는 SSH 설치 메뉴에서 모델을 선택했다면 수동 빌드는 건너뛰세요.
+1. [씩씩웹에서 Jetlink USB를 켜고 모델을 선택](README.md#4-주행-모델-준비와-콤마-연결)합니다. 젯슨이 준비를 마칠 때까지 주차 상태로 기다립니다.
+2. 젯슨에서 아래 명령으로 포트 역할, 콤마 인식과 연결 속도를 확인합니다.
 
-레지스트리 파일은 `/mnt/data/jetlink/registry/index.json`, 모델과 엔진은 각각 캐시 아래 `models/`와 `engines/`를 사용했습니다. 사용할 모델 파일을 확인한 다음 Jetson에서 TensorRT 엔진을 준비합니다. 아래 `MODEL_REF`는 레지스트리에 등록된 모델 참조로 바꿉니다.
-
-```sh
-SERVER=/opt/jetlink/current/bin/jetlink-server
-CACHE=/mnt/data/jetlink
-MODEL_REF='registry-model-reference'
-"$SERVER" models resolve "$MODEL_REF" --cache "$CACHE" --json
-"$SERVER" models prepare "$MODEL_REF" --backend trt --cache "$CACHE"
-"$SERVER" models inventory --cache "$CACHE"
+```bash
+cat /sys/class/usb_role/*/role
+lsusb -d 1209:0001
+lsusb -t
 ```
 
-1. 정차한 상태에서 DC 전원을 유지하고 콤마와 Jetson을 C-to-C로 연결합니다. 콤마에서 Jetlink USB를 켜고 N16 KR v8을 선택합니다.
-2. Jetson에서 `cat /sys/class/usb_role/*/role`의 `host`, `lsusb -d 1209:0001`의 장치 인식, 서비스 로그의 USB 장치 연결 및 추론 프레임을 확인합니다.
-3. 경로 지도가 들어오는 상태에서 콤마의 `modeld`가 `invalid route map or server`를 기록하는지 확인합니다. 해당 오류 수정은 콤마 쪽 변경입니다. [ssikssik-pilot 수정 커밋](https://github.com/ssikssik/ssikssik-pilot/commit/f16823ee5)
-4. 절전과 복귀는 [작업 기록의 재검증 순서](history.md#재검증-순서)대로 확인합니다. USB 인식과 모델 출력 재개를 각각 확인합니다.
+3. USB-C 역할이 `host`인지, 콤마 장치가 `1209:0001`로 보이는지 확인합니다. `lsusb -t`에서 **해당 장치**가 `5000M`이면 SuperSpeed입니다. `480M`이면 USB 3 데이터 케이블과 포트부터 확인하세요.
+4. 씩씩웹의 **도구 → 모델 변경**에서 호스트가 실행 중인 모델을 확인하고 젯슨 서비스 로그에서 추론 프레임이 계속 들어오는지 확인하세요. `active`만으로는 모델 출력을 확인할 수 없습니다.
+
+![씩씩웹에서 확인한 USB 연결과 서버 버전, 온도와 팬 속도 예시](docs/overview/server-status.png)
+
+*예시 데이터를 사용한 화면입니다. 모델을 바꿨다면 원하는 모델 이름이 표시되는지도 확인하세요.*
+
+<details>
+<summary>젯슨 터미널에서 모델만 추가할 때</summary>
+
+콤마나 설치 메뉴에서 이미 모델을 준비했다면 건너뛰세요. 젯슨에서 서버가 실행 중이고 모델을 받을 인터넷 연결이 있어야 합니다. 주차 후 [모델 준비 도구](model_setup.py)와 [모델 목록](models.json)을 같은 폴더에 두고 실행합니다. 준비 중 서버가 일시 중지됩니다.
+
+아래 명령은 앞의 [체크 목록 예시](model-list.md)처럼 9번 N16 Nav와 11번 N16 KR v8만 받습니다.
+
+```bash
+sudo python3 -I -X utf8 -u model_setup.py --parked --models 9,11
+```
+
+`9,11` 대신 [모델 번호](model-list.md)를 쉼표로 구분해 넣을 수 있습니다. `--models 9,11`을 빼면 설치 메뉴가 열립니다. 준비가 끝난 뒤 실행할 모델은 콤마에서 선택합니다.
+
+</details>
+
+N16 KR v8로 연결한 뒤 `invalid route map or server`가 반복되면 [콤마의 지도 입력 수정 내역](https://github.com/ssikssik/ssikssik-pilot/commit/f16823ee5)도 확인하세요. 절전 후 복귀는 [기존 시험의 재검증 순서](history.md#재검증-순서)에 따라 USB 인식과 모델 출력 재개를 각각 확인하세요.
+
+[처음으로](README.md) · [서버 업데이트](upgrade.md) · [모델 번호와 용량](model-list.md)

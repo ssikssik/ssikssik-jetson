@@ -1,8 +1,8 @@
 # ssikssik Jetson 작업 기록
 
-2026년 12월 20일 기준. Jetson 설치, Jetlink 연동, 모델 빌드, USB-C 절전 시험을 기록합니다.
+[첫 화면](README.md) · [현재 설치 방법](install.md) · [서버 업데이트](upgrade.md) · [모델 측정값](models.md)
 
-[Orin NX·Orin Nano 8GB용 JetPack 및 Jetlink 설치 방법](install.md)
+**2026년 12월 20일까지의 시험 기록**입니다. 아래 장치와 당시 설치한 버전에서 확인한 결과입니다. 현재 서버를 설치하려면 [보드와 JetPack 버전](install.md#2-첫-부팅-확인)부터 확인하세요.
 
 ## 12월 20일 C-to-C 재연결
 
