@@ -1,7 +1,7 @@
 """Stage an N16 release on the host, then send it over the Jetson USB console."""
 import argparse
 import base64
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 import hashlib
 from pathlib import Path
 import re
@@ -24,6 +24,25 @@ RECEIVER = r"""
 import base64, hashlib, os, select, subprocess, sys, tempfile, termios, tty
 from pathlib import Path
 
+def jetpack():
+    # Match install-n16.sh, including its R39.2.1 fallback.
+    try:
+        l4t = subprocess.run(["dpkg-query", "-W", "-f=${Version}", "nvidia-l4t-core"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+    except FileNotFoundError:
+        l4t = b""
+    if l4t.startswith(b"39.2.2-"):
+        return "7.2.2"
+    if l4t.startswith(b"39.2.1-"):
+        return "7.2.1"
+    try:
+        if any(line.startswith(b"# R39 (release), REVISION: 2.1,")
+               for line in Path("/etc/nv_tegra_release").read_bytes().splitlines()):
+            return "7.2.1"
+    except OSError:
+        pass
+    raise ValueError("JetPack 7.2.1 또는 7.2.2가 필요합니다.")
+
 def receive(size):
     data = bytearray()
     while len(data) < size:
@@ -35,11 +54,15 @@ def receive(size):
         data.extend(part)
     return base64.b64decode(data, validate=True)
 
+target = jetpack()
+if target not in manifests:
+    raise ValueError("이 JetPack에 맞는 서버가 없습니다. 최신 설치기로 다시 준비하세요.")
 with tempfile.TemporaryDirectory(prefix="ssikssik-") as folder:
     settings = termios.tcgetattr(0)
     try:
         tty.setraw(0)
-        for name, size, digest in manifest:
+        print(token, target, flush=True)
+        for name, size, digest in manifests[target]:
             path = Path(folder, name)
             check = hashlib.sha256()
             with path.open("xb") as output:
@@ -67,40 +90,72 @@ with tempfile.TemporaryDirectory(prefix="ssikssik-") as folder:
 """
 
 
+def releases(text):
+    # latest_* is frozen for old receivers. Follow the fresh-install precedence.
+    def present(channel):
+        return re.search(rf"^readonly {channel}_(?:version|sha256)=", text, re.M)
+
+    def pin(channel):
+        versions = re.findall(rf"^readonly {channel}_version=(.*)$", text, re.M)
+        hashes = re.findall(rf"^readonly {channel}_sha256=(.*)$", text, re.M)
+        if (len(versions) != 1 or len(hashes) != 1 or
+                not re.fullmatch(r"[0-9a-f]{64}", hashes[0]) or hashes[0] == "0" * 64):
+            raise ValueError(f"{channel} 서버 버전과 SHA-256을 확인하세요.")
+        match = re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-ssikssik-0\."
+                             r"([1-9][0-9]{0,5})(?:\.([1-9][0-9]{0,5})([a-z]?))?", versions[0])
+        if not match:
+            raise ValueError(f"{channel} 서버 버전 형식 오류")
+        rank = (int(match[1]), int(match[2] or 0), match[3] or "")
+        return versions[0], hashes[0], rank
+
+    if present("next_prefix"):
+        version, digest, _ = pin("next_prefix")
+    elif present("letter"):
+        version, digest, rank = pin("letter")
+        if not rank[2] or rank <= pin("latest")[2]:
+            raise ValueError("문자 패치가 현재 숫자 버전보다 최신이어야 합니다.")
+    else:
+        version, digest, _ = pin("latest")
+    targets = [(version, digest, "")]
+    if present("trt11"):
+        version, digest, _ = pin("trt11")
+        targets.append((version, digest, "-trt11"))
+    return targets
+
+
 def package(prepare):
     installer = (ROOT / "install-n16.sh").read_bytes().replace(b"\r\n", b"\n")
-    text = installer.decode()
-    channel = "letter" if re.search(r"^readonly letter_(version|sha256)=", text, re.M) else "latest"
-    version, = re.findall(rf"^readonly {channel}_version=(\S+)$", text, re.M)
-    digest, = re.findall(rf"^readonly {channel}_sha256=([0-9a-f]{{64}})$", text, re.M)
-    if not re.fullmatch(r"0\.10\.4-ssikssik-0\.[1-9][0-9]{0,5}(?:\.[1-9][0-9]{0,5}[a-z]?)?", version):
-        raise ValueError("서버 버전 형식 오류")
-    archive = f"jetlink-server-{version}-linux-aarch64.tar.gz"
-    names = (archive + ".sha256", archive)
-    if prepare:
-        CACHE.mkdir(exist_ok=True)
-    files = {"install-n16.sh": installer}
-    for name in names:
-        path = CACHE / name
+    targets = releases(installer.decode())
+    files = {}
+
+    def asset(version, name):
+        path = Path(directory, name)
         if prepare:
             url = f"https://github.com/ssikssik/ssikssik-jetson/releases/download/v{version}/{name}"
-            with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
-                download = Path(tmp) / name
-                subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
-                                "--retry", "3", "-fLSs", "-o", str(download), url], check=True)
-                data = download.read_bytes()
-        else:
-            data = path.read_bytes()
-        if name == archive:
-            if hashlib.sha256(data).hexdigest() != digest:
-                raise ValueError("서버 번들 SHA-256 오류")
-        elif data.decode().split() != [digest, archive]:
-            raise ValueError("릴리스 체크섬 오류")
-        files[name] = data
+            subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
+                            "--retry", "3", "-fLSs", "-o", str(path), url], check=True)
+        if not path.is_file():
+            raise ValueError(f"{name} 파일이 없습니다. 인터넷 연결 후 --prepare를 다시 실행하세요.")
+        return path.read_bytes()
+
     if prepare:
-        for name in names:
-            (CACHE / name).write_bytes(files[name])
-    return files
+        CACHE.mkdir(exist_ok=True)
+    staging = tempfile.TemporaryDirectory(dir=CACHE) if prepare else nullcontext(CACHE)
+    with staging as directory:
+        for version, digest, suffix in targets:
+            archive = f"jetlink-server-{version}-linux-aarch64{suffix}.tar.gz"
+            checksum = archive + ".sha256"
+            files[checksum] = asset(version, checksum)
+            if files[checksum].split() != [digest.encode(), archive.encode()]:
+                raise ValueError(f"릴리스 체크섬 오류 · {checksum}")
+            files[archive] = asset(version, archive)
+            if hashlib.sha256(files[archive]).hexdigest() != digest:
+                raise ValueError(f"서버 번들 SHA-256 오류 · {archive}")
+        # Verify both pairs before replacing any previously staged file.
+        if prepare:
+            for name in files:
+                Path(directory, name).replace(CACHE / name)
+    return {"install-n16.sh": installer, **files}
 
 
 def login(port):
@@ -124,6 +179,18 @@ def selection(rows):
     return ",".join(str(models.CATALOG.index(row) + 1) for row in rows) or "server"
 
 
+def transfer_manifests(files):
+    common, bundles = [], {}
+    for name, data in files.items():
+        entry = (name, len(data), hashlib.sha256(data).hexdigest())
+        if name.startswith("jetlink-server-"):
+            target = "7.2.2" if "-trt11.tar.gz" in name else "7.2.1"
+            bundles.setdefault(target, []).append(entry)
+        else:
+            common.append(entry)
+    return {target: common + pair for target, pair in bundles.items()}
+
+
 def transfer(port, files, rows=()):
     choice = selection(rows) if rows else ""
     if rows:
@@ -131,8 +198,8 @@ def transfer(port, files, rows=()):
         for name in ("models.json", "model_setup.py"):
             files[name] = (ROOT / name).read_bytes()
     token = secrets.token_hex(8)
-    manifest = [(name, len(data), hashlib.sha256(data).hexdigest()) for name, data in files.items()]
-    source = f"choice={choice!r}\ntoken={token!r}\nmanifest={manifest!r}\nblock={BLOCK}\n" + RECEIVER
+    manifests = transfer_manifests(files)
+    source = f"choice={choice!r}\ntoken={token!r}\nmanifests={manifests!r}\nblock={BLOCK}\n" + RECEIVER
     encoded = base64.b64encode(zlib.compress(source.encode())).decode()
     command = (f"""sudo -n -v && python3 -I -c "import base64,zlib;exec(zlib.decompress(base64.b64decode('{encoded}')))" """
                f"""&& printf '\\n%s OK\\n' {token} || printf '\\n%s FAIL\\n' {token}\r""")
@@ -144,7 +211,8 @@ def transfer(port, files, rows=()):
     allowed = {row["sha"][:16]: row for row in rows}
     streams = {}
 
-    def expect(event, timeout):
+    def expect(*events, timeout=30):
+        replies = {token + " " + event: event for event in events}
         deadline = time.monotonic() + timeout
         pending = bytearray()
         while time.monotonic() < deadline:
@@ -153,9 +221,9 @@ def transfer(port, files, rows=()):
                 continue
             line = pending.decode(errors="replace").strip()
             pending.clear()
-            if line == token + " " + event:
-                return
-            if event == "OK" and line:
+            if line in replies:
+                return replies[line]
+            if "OK" in events and line:
                 deadline = time.monotonic() + timeout
                 if line.startswith(token + " READ "):
                     key = line.split()[-1]
@@ -174,29 +242,32 @@ def transfer(port, files, rows=()):
                     continue
             if line == token + " FAIL":
                 raise RuntimeError("젯슨 명령 실패. 로그인과 sudo 인증, 위 오류를 확인하세요.")
-            if line and (event == "OK" or line.startswith(("sudo:", "bash:", "python3:", "ValueError:", "TimeoutError:"))):
+            if line and ("OK" in events or line.startswith(("sudo:", "bash:", "python3:", "ValueError:", "TimeoutError:"))):
                 print(line)
-        raise TimeoutError(f"젯슨 응답 대기 시간 초과 ({event})")
+        raise TimeoutError(f"젯슨 응답 대기 시간 초과 ({', '.join(events)})")
 
-    for name, data in files.items():
+    target = expect(*manifests)
+    print(f"JetPack {target} 감지", flush=True)
+    for name, _, _ in manifests[target]:
+        data = files[name]
         print(f"전송 중 · {name}", flush=True)
         for offset in range(0, len(data), BLOCK):
             if offset and offset % (BLOCK * 64) == 0:
                 print(f"  {offset * 100 // len(data)}%", flush=True)
-            expect("NEXT", 30)
+            expect("NEXT")
             packet = base64.b64encode(data[offset:offset + BLOCK])
             if port.write(packet) != len(packet):
                 raise IOError("USB 전송이 중단됐습니다.")
-    expect("INSTALL", 30)
+    expect("INSTALL")
     print("USB 전송 검증 완료. 서버를 설치합니다.", flush=True)
     with ExitStack() as stack:
-        expect("OK", 3900 if rows else 300)
+        expect("OK", timeout=3900 if rows else 300)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--prepare", action="store_true", help="PC에 설치 파일 다운로드")
+    mode.add_argument("--prepare", action="store_true", help="PC에 JetPack 7.2.1·7.2.2용 서버와 선택한 모델 다운로드")
     mode.add_argument("--parked", action="store_true", help="정차 상태에서 USB로 설치")
     parser.add_argument("--port", help="COM5 또는 /dev/cu.usbmodem…")
     parser.add_argument("--models", help="server, n16, all 또는 쉼표로 구분한 모델 번호")
@@ -215,6 +286,9 @@ def main():
     directory = CACHE / "models"
     files = package(args.prepare)
     if args.prepare:
+        for name in files:
+            if name.endswith(".tar.gz"):
+                print(f"서버 확인 완료 · {name}")
         models.check_space(directory, rows, False)
         for row in rows:
             models.ensure_model(directory, row)

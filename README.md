@@ -46,7 +46,7 @@ SSH와 젯슨 터미널 설치에는 젯슨의 인터넷 연결이 필요합니�
 | --- | --- |
 | PC에서 원격 설치 | [Windows SSH](#windows-ssh) · [macOS SSH](#macos-ssh) |
 | 젯슨에서 실행 | [터미널에서 서버만 설치](#젯슨-터미널에서-서버만-설치) |
-| 젯슨에 인터넷 없음 | [파일 옮겨 설치](#젯슨에-인터넷이-없을-때) |
+| 젯슨에 인터넷 없음 | [USB 케이블](#젯슨에-인터넷이-없을-때) · [USB 메모리](install.md#usb-메모리로-설치) |
 
 ### SSH 온라인 설치
 
@@ -104,9 +104,12 @@ sudo bash install-n16.sh --parked
 
 ### 젯슨에 인터넷이 없을 때
 
-**Windows와 macOS 모두 지금은 USB 저장장치로 설치 파일을 옮기세요.** PC와 젯슨을 케이블로 잇는 [시리얼 설치기](install-usb.py)는 `0.9.4`를 준비하고, 젯슨 쪽 설치기는 `0.9.8a`를 찾습니다. 콤마와 젯슨 사이의 JetLink USB 업데이트는 별도 경로입니다.
+**PC에서 미리 받아 두면 젯슨과 PC 모두 인터넷 없이 설치할 수 있습니다.** [Windows USB](install.md#windows-usb) 또는 [macOS USB](install.md#macos-usb) 안내를 따라 진행하세요.
 
-[설치 스크립트와 JetPack별 배포 파일 받기](install.md#오프라인으로-서버-설치)을 확인하세요.
+1. 인터넷이 되는 PC에서 `--prepare --models server`로 두 JetPack용 서버를 받습니다. 예전에 `0.9.4`를 준비했다면 [최신 ZIP](https://github.com/ssikssik/ssikssik-jetson/archive/refs/heads/main.zip)을 풀고 다시 준비하세요.
+2. 주차 후 PC와 젯슨을 USB 데이터 케이블로 연결하고 `--parked`로 설치합니다. 설치기가 젯슨의 JetPack 버전을 확인해 맞는 서버 한 개만 전송합니다.
+
+[모델까지 함께 준비하기](install.md#오프라인으로-서버-설치) · [USB 콘솔이 없을 때 메모리로 옮기기](install.md#usb-메모리로-설치)
 
 ## 3. 설치 확인
 
@@ -117,7 +120,7 @@ sudo bash install-n16.sh --parked
 systemctl is-active jetlink-server
 ```
 
-`0.11.2-ssikssik-0.9.8a`와 `active`가 나오면 서버가 실행 중입니다. SSH로 모델까지 설치했다면 `모델 …개 TensorRT 준비 완료`도 확인하세요. [버전이 그대로이거나 서비스가 시작되지 않을 때](upgrade.md#완료-확인과-문제-해결)
+`0.11.2-ssikssik-0.9.8a`와 `active`가 나오면 서버가 실행 중입니다. SSH나 USB로 모델까지 설치했다면 `모델 …개 TensorRT 준비 완료`도 확인하세요. [버전이 그대로이거나 서비스가 시작되지 않을 때](upgrade.md#완료-확인과-문제-해결)
 
 <a name="콤마와-젯슨은-이렇게-연결합니다"></a>
 

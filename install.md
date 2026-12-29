@@ -9,7 +9,7 @@
 | 환경 | 설치할 파일 |
 | --- | --- |
 | 젯슨에서 GitHub 접속 가능 | [SSH 설치기](#ssh로-설치) 또는 [젯슨 터미널](#n16-서버-한-줄-설치) |
-| PC에서만 인터넷 사용 가능 | [오프라인 설치 파일 3개](#오프라인으로-서버-설치) |
+| PC에서만 인터넷 사용 가능 | [Windows USB](#windows-usb) · [macOS USB](#macos-usb) · [USB 메모리](#usb-메모리로-설치) |
 
 ## 1. 보드별 JetPack 준비
 
@@ -136,9 +136,56 @@ installer=$(mktemp) &&
 
 ### 오프라인으로 서버 설치
 
-**PC와 젯슨을 케이블로 직접 연결하는 `install-usb.py --prepare`는 현재 이 릴리스와 맞지 않습니다.** [PC 준비 코드](install-usb.py#L70-L79)는 구형 수신기용 `latest_version`(0.9.4)을 선택하고 [젯슨 설치기](install-n16.sh#L52-L69)는 `next_prefix_version`(0.9.8a)을 먼저 선택합니다. 파일 이름만 바꾸면 SHA-256 검사를 통과하지 못합니다.
+**USB 케이블로 설치하면 PC가 젯슨의 JetPack 버전에 맞는 서버를 자동으로 보냅니다.** 젯슨에 [JetPack과 TensorRT](#2-첫-부팅-확인)가 설치돼 있고 USB 시리얼 로그인이 가능해야 합니다. 시리얼 콘솔을 쓸 수 없다면 [USB 메모리로 설치](#usb-메모리로-설치)하세요.
 
-대신 아래 파일을 USB 메모리 등으로 옮기면 젯슨에 인터넷이 없어도 **서버만** 설치할 수 있습니다. JetPack과 TensorRT는 미리 준비하세요.
+인터넷이 되는 PC에 Python 3.9 이상과 `curl`을 준비하세요. [최신 ZIP](https://github.com/ssikssik/ssikssik-jetson/archive/refs/heads/main.zip)을 풀고 [install-usb.py](install-usb.py)가 있는 폴더에서 실행합니다.
+
+- **서버만 설치**하려면 아래 명령을 그대로 쓰세요. `--prepare`가 7.2.1용과 7.2.2용 서버 두 개(합계 약 51 MB)와 검증 파일을 `offline`에 저장합니다. 예전에 `0.9.4`를 받았거나 준비가 중단됐다면 새 설치기로 `--prepare`를 다시 실행하세요.
+- **모델도 함께 설치**하려면 준비 명령의 `--models server`를 빼고 [설치 메뉴](README.md#설치할-모델-선택)에서 고르세요. `--models n16`, `--models all`, `--models 3,9,11`처럼 지정해도 됩니다. 설치할 때는 저장된 선택을 사용합니다.
+
+#### Windows USB
+
+PowerShell에서 파일을 준비합니다.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pyserial==3.5
+.\.venv\Scripts\python.exe install-usb.py --prepare --models server
+```
+
+`SHA-256 확인 완료`가 나오면 [젯슨을 연결](#usb-연결과-로그인)하고 같은 폴더에서 실행합니다.
+
+```powershell
+.\.venv\Scripts\python.exe install-usb.py --parked
+```
+
+#### macOS USB
+
+터미널에서 파일을 준비합니다.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install pyserial==3.5
+.venv/bin/python install-usb.py --prepare --models server
+```
+
+`SHA-256 확인 완료`가 나오면 [젯슨을 연결](#usb-연결과-로그인)하고 같은 폴더에서 실행합니다.
+
+```bash
+.venv/bin/python install-usb.py --parked
+```
+
+#### USB 연결과 로그인
+
+1. 주차 후 젯슨에 전원을 공급하고 정상 부팅합니다. 콤마를 분리하고 젯슨의 USB 장치 모드 지원 포트에 PC를 데이터 케이블로 연결하세요. 다른 시리얼 터미널은 닫습니다.
+2. PC에서 위의 `--parked` 명령을 실행하고 Enter를 눌러 젯슨에 로그인합니다. `sudo -v`로 인증한 뒤 명령 프롬프트가 돌아오면 **Ctrl + ]** 를 누르세요.
+3. `JetPack 7.2.1 감지` 또는 `JetPack 7.2.2 감지`를 확인하세요. 해당 서버와 검증 파일만 전송하고, 모델을 선택했다면 이어서 설치합니다. [서버 확인](README.md#3-설치-확인)이 끝날 때까지 전원과 USB 연결을 유지하세요. 모델이 많으면 수 시간이 걸릴 수 있으니 PC 자동 잠자기를 꺼 두세요.
+
+**포트를 자동으로 찾지 못하면** Windows 장치 관리자에서 COM 번호를 확인하거나 macOS에서 `ls /dev/cu.usbmodem*`을 실행하세요. `--parked` 뒤에 실제 포트를 `--port COM5` 또는 `--port /dev/cu.usbmodem1234` 형식으로 지정합니다.
+
+#### USB 메모리로 설치
+
+서버만 설치할 때는 다음 세 파일을 USB 메모리로 옮겨도 됩니다.
 
 1. PC에서 [0.9.8a용 install-n16.sh](https://raw.githubusercontent.com/ssikssik/ssikssik-jetson/2b7f2c5ca7878f8117821d6d89b5a8da4b00ef8b/install-n16.sh)를 저장합니다.
 2. 아래 표에서 내 JetPack에 해당하는 **한 행의 파일 두 개**를 더 받습니다. 압축을 풀거나 파일 이름을 바꾸지 마세요.
